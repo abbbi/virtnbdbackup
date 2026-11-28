@@ -23,6 +23,11 @@ if [ ! -z $HAS_RAW ] && [ -z $OPT ]; then
 fi
 
 
+# path to swtpm state file of virtual machine
+tpmState() {
+    echo "/var/lib/libvirt/swtpm/$(virsh domuuid $1)/tpm2/tpm2-00.permall"
+}
+
 setup() {
  aa-teardown >/dev/null || true
  DISKS=$(virsh -q domblklist ${VM} | grep -v cdrom | awk '{print $1}' | wc -l)
@@ -58,6 +63,73 @@ setup() {
     echo "output = ${output}"
     [ "$status" -eq 0 ]
     echo "output = ${output}"
+}
+
+@test "TPM: swtpm state for ${VM} must exist" {
+    [ -z $VM_TPM ] && skip "skipping"
+    STATE=$(tpmState $VM)
+    echo "state = ${STATE}"
+    [ -s "${STATE}" ]
+}
+@test "TPM: backup must include TPM state" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/tpm
+    run ../virtnbdbackup -d $VM -l copy -o ${TMPDIR}/tpm
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" =~ "Emulated TPM device attached, including TPM state in backup" ]]
+    [[ "${output}" =~ "Saved TPM state" ]]
+    cmp "$(tpmState $VM)" ${TMPDIR}/tpm/swtpm-tpm2-00.permall.copy
+    [ -e ${TMPDIR}/tpm/UEFI_VARS.fd ]
+    cmp /tmp/UEFI_VARS.fd ${TMPDIR}/tpm/UEFI_VARS.fd
+}
+@test "TPM: backup with --pause must capture TPM state while vm is paused" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/tpm-pause
+    run ../virtnbdbackup -d $VM -l copy --pause -o ${TMPDIR}/tpm-pause
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" =~ "Paused virtual machine" ]]
+    [[ "${output}" =~ "Resumed virtual machine after" ]]
+    cmp "$(tpmState $VM)" ${TMPDIR}/tpm-pause/swtpm-tpm2-00.permall.copy
+    run virsh domstate $VM
+    [[ "${output}" =~ "running" ]]
+}
+@test "TPM: restore must place TPM state for vm in output directory if not defined" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/tpm-restore
+    run ../virtnbdrestore -c -i ${TMPDIR}/tpm -o ${TMPDIR}/tpm-restore
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    cmp ${TMPDIR}/tpm/swtpm-tpm2-00.permall.copy ${TMPDIR}/tpm-restore/swtpm-tpm2-00.permall
+}
+@test "TPM: restore must not overwrite existing TPM state" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/tpm-restore
+    run ../virtnbdrestore -i ${TMPDIR}/tpm -o ${TMPDIR}/tpm-restore
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" =~ "already exists, skipping" ]]
+}
+@test "TPM: restore and define vm must restore TPM state, vm must start with restored state" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/tpm-restore
+    run ../virtnbdrestore -Dc --name restoretpm -i ${TMPDIR}/tpm -o ${TMPDIR}/tpm-restore
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    STATE=$(tpmState restoretpm)
+    echo "state = ${STATE}"
+    [ "$(virsh domuuid restoretpm)" != "$(virsh domuuid $VM)" ]
+    cmp ${TMPDIR}/tpm/swtpm-tpm2-00.permall.copy ${STATE}
+    run virsh start restoretpm
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    # libvirt must not have replaced restored state with new one (swtpm_setup)
+    cmp ${TMPDIR}/tpm/swtpm-tpm2-00.permall.copy ${STATE}
+    run virsh destroy restoretpm
+    run virsh undefine restoretpm --keep-nvram --tpm
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
 }
 
 @test "Error handling: strict mode must change exit code if warning happens during backup" {
@@ -227,6 +299,9 @@ toOut() {
         [ "$status" -eq 0 ]
         unzip -l ${TMPDIR}/backup.zip | grep UEFI_VARS
         [ "$status" -eq 0 ]
+    fi
+    if [ ! -z ${VM_TPM} ]; then
+        unzip -l ${TMPDIR}/backup.zip | grep swtpm-tpm2-00.permall
     fi
 }
 @test "Dump metadata information" {
@@ -415,6 +490,10 @@ toOut() {
     [[ "${output}" =~  "Saved qcow image config" ]]
     [ -e "${TMPDIR}/inctest/sda.virtnbdbackup.1.qcow.json" ]
     [ "$status" -eq 0 ]
+    if [ ! -z ${VM_TPM} ]; then
+        [ -e "${TMPDIR}/inctest/swtpm-tpm2-00.permall.virtnbdbackup.0" ]
+        [ -e "${TMPDIR}/inctest/swtpm-tpm2-00.permall.virtnbdbackup.1" ]
+    fi
 }
 @test "Incremental Backup: create second incremental backup" {
     [ -z $INCTEST ] && skip "skipping"
@@ -487,6 +566,9 @@ toOut() {
     [ "$status" -eq 0 ]
     [[ "${output}" =~  "Domain is offline, resetting backup options" ]]
     [ -e "${TMPDIR}/offline-full/sda.copy.data" ]
+    if [ ! -z ${VM_TPM} ]; then
+        cmp "$(tpmState $VM)" "${TMPDIR}/offline-full/swtpm-tpm2-00.permall.copy"
+    fi
 }
 @test "Offline Backup: incremental backup for offline VM" {
     [ -z $INCTEST ] && skip "skipping"
@@ -686,6 +768,9 @@ toOut() {
         [ -e "${TMPDIR}/remotebackup/UEFI.fd" ]
         [ -e "${TMPDIR}/remotebackup/UEFI_VARS.fd" ]
     fi
+    if [ ! -z ${VM_TPM} ]; then
+        cmp "$(tpmState $VM)" "${TMPDIR}/remotebackup/swtpm-tpm2-00.permall.copy"
+    fi
 }
 @test "Backup: test remote backup functionality via localhost to zip file" {
     run ../virtnbdbackup -U qemu+ssh://root@localhost/system --ssh-user root -d $VM -o - >  ${TMPDIR}/remotebackup.zip
@@ -709,6 +794,17 @@ toOut() {
     run ../virtnbdrestore -U qemu+ssh://root@localhost/system --ssh-user root -v -i  ${TMPDIR}/remotebackup -o ${TMPDIR}/remoterestore --logfile ${TMPDIR}/remoterestore.log
     echo "output = ${output}"
     [[ "${output}" =~  "Connecting remote system" ]]
+    [ "$status" -eq 0 ]
+}
+@test "TPM: remote restore and define vm must restore TPM state" {
+    [ -z $VM_TPM ] && skip "skipping"
+    rm -rf ${TMPDIR}/remoterestore-tpm
+    run ../virtnbdrestore -U qemu+ssh://root@localhost/system --ssh-user root -Dc --name restoretpm -i ${TMPDIR}/remotebackup -o ${TMPDIR}/remoterestore-tpm
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    cmp "${TMPDIR}/remotebackup/swtpm-tpm2-00.permall.copy" "$(tpmState restoretpm)"
+    run virsh undefine restoretpm --keep-nvram --tpm
+    echo "output = ${output}"
     [ "$status" -eq 0 ]
 }
 @test "Restore: test remote restore functionality with compress option via localhost" {

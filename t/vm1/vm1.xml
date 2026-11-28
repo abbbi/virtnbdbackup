@@ -12,7 +12,7 @@
     <partition>/machine</partition>
   </resource>
   <os>
-    <type arch='x86_64' machine='pc-q35-2.10'>hvm</type>
+    <type arch='x86_64' machine='q35'>hvm</type>
     <loader readonly='yes' type='pflash'>/tmp/UEFI.fd</loader>
     <boot dev='hd'/>
     <nvram>/tmp/UEFI_VARS.fd</nvram>
@@ -171,6 +171,9 @@
       <alias name='redir1'/>
       <address type='usb' bus='0' port='3'/>
     </redirdev>
+    <tpm model='tpm-crb'>
+      <backend type='emulator' version='2.0'/>
+    </tpm>
     <memballoon model='virtio'>
       <alias name='balloon0'/>
       <address type='pci' domain='0x0000' bus='0x05' slot='0x00' function='0x0'/>
@@ -180,14 +183,6 @@
       <alias name='rng0'/>
       <address type='pci' domain='0x0000' bus='0x06' slot='0x00' function='0x0'/>
     </rng>
-    <interface type='network'>
-      <mac address='52:54:11:94:ff:4f'/>
-      <source network='default' portid='99e9e122-49c8-40d6-bedd-127efc707d93' bridge='virbr0'/>
-      <target dev='vnet0'/>
-      <model type='virtio'/>
-      <alias name='net0'/>
-      <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
-    </interface>
   </devices>
   <qemu:capabilities>
     <qemu:add capability='incremental-backup'/>

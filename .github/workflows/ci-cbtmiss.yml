@@ -1,11 +1,11 @@
-name: cbtmiss CI on ubuntu-22.04
+name: cbtmiss CI on ubuntu-latest
 
 on: [push, pull_request]
 
 jobs:
   test:
 
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v7
@@ -23,7 +23,7 @@ jobs:
           libvirt-clients \
           libvirt-daemon \
           libvirt-daemon-system \
-          qemu-kvm \
+          qemu-system-x86 \
           qemu-utils \
           python3-libnbd \
           python3-tqdm \
@@ -46,4 +46,4 @@ jobs:
         sudo systemctl restart libvirtd
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (cbtmiss)
-      run: cd t && sudo -E make cbtmiss.tests
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make cbtmiss.tests

@@ -670,6 +670,29 @@ If an domain has configured custom kernel, initrd, loader or nvram images
 (usually the case if the domain boots from OVM UEFI BIOS), these files will be
 saved to the backup folder as well.
 
+## Emulated TPM devices (swtpm)
+
+If an domain has an emulated TPM device attached (`<backend type='emulator'>`),
+the TPM state written by swtpm (usually located in
+`/var/lib/libvirt/swtpm/<uuid>/tpm2/`) is saved to the backup folder as
+`swtpm-<file>.<checkpoint>`. Reading the state requires root privileges (or
+access to the files owned by the swtpm user).
+
+NVRAM and TPM state are captured into memory at the point the backup job is
+started and written to the backup target later on:
+
+ * Without `--pause`, the files are read right after the backup job has been
+   started. Freezing the guest filesystems does not prevent the guest from
+   altering NVRAM or TPM state, so the capture is not done during the freeze to
+   keep it as short as possible. swtpm replaces its state files atomically, so
+   the captured state is always complete.
+ * With `--pause`, the files are read while the virtual machine is paused,
+   before the backup job is started: NVRAM, TPM state and disk data are
+   consistent. The time the virtual machine has been paused is logged.
+
+If the TPM state is encrypted using a libvirt secret, the secret must be
+backed up separately.
+
 ## Windows Bitlocker recovery keys
 
 In case the domain backed up has an reachable guest agent and required
@@ -811,6 +834,14 @@ restore accordingly, the following changes are done:
 `Note:`
 > If missing, Kernel, UEFI or NVRAM files are restored to their original
 > location as set in the virtual machine configuration.
+
+`Note:`
+> TPM state is restored to the location libvirt uses for the restored virtual
+> machine, if no TPM state exists there already. If the virtual machine is
+> defined during restore (`-D`), the location matching its new UUID is used.
+> If the configuration is adjusted (`-c`) but the virtual machine is not
+> defined, the state files are placed in the output directory and must be
+> copied to `/var/lib/libvirt/swtpm/<uuid>/tpm2/` after defining it.
 
 A restored virtual machine can then be defined and started right from the
 restored directory (or use option `-D` to define automatically):

@@ -39,6 +39,7 @@ from libvirtnbdbackup.logcount import logCount
 from libvirtnbdbackup import exceptions
 from libvirtnbdbackup.backup import partialfile
 from libvirtnbdbackup.backup import job
+from libvirtnbdbackup.backup import vmstate
 from libvirtnbdbackup.backup import disk
 from libvirtnbdbackup.backup import metadata
 from libvirtnbdbackup.backup import check
@@ -287,6 +288,7 @@ def main() -> None:
     args.diskInfo = []
     args.offline = False
     args.guestInfo = {}
+    args.vmState = []
 
     if args.quiet is True:
         args.noprogress = True
@@ -428,13 +430,6 @@ def main() -> None:
     vmConfig = virtClient.getDomainConfig(domObj)
     disks: List[DomainDisk] = virtClient.getDomainDisks(args, vmConfig)
     args.info = virtClient.getDomainInfo(vmConfig)
-    if virtClient.getTPMDevice(vmConfig):
-        logging.warning("Emulated TPM device attached: User action required.")
-        logging.warning(
-            "Please manually backup contents of: [/var/lib/libvirt/swtpm/%s/]",
-            domObj.UUIDString(),
-        )
-
     try:
         check.diskformat(args, disks)
     except exceptions.BackupException as e:
@@ -511,11 +506,15 @@ def main() -> None:
                 args.socketfile,
             )
 
+    args.vmState = vmstate.plan(args, vmConfig, domObj.UUIDString())
+
     if args.offline is not True:
         logging.info("Temporary scratch file target directory: [%s]", args.scratchdir)
         os.makedirs(args.scratchdir, exist_ok=True)
         if not job.start(args, virtClient, domObj, disks):
             sys.exit(1)
+    else:
+        vmstate.read(args, args.vmState)
 
     if args.level not in ("copy", "diff") and args.offline is False:
         logging.info("Started backup job with checkpoint, saving information.")

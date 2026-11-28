@@ -1,11 +1,11 @@
-name: virtnbdbackup CI on ubuntu-22.04
+name: virtnbdbackup CI on ubuntu-latest
 
 on: [push, pull_request]
 
 jobs:
   test:
 
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v7
@@ -23,7 +23,7 @@ jobs:
         codespell Changelog
     - name: Python code format test
       run: |
-        sudo pip3 install black==25.1.0
+        sudo pip3 install --break-system-packages black==25.1.0
         black --check .
         black --check virtnbdbackup
         black --check virtnbdrestore
@@ -32,20 +32,22 @@ jobs:
     - name: Python lint test
       run: |
         sudo apt-get install python3-colorlog python3-paramiko python3-libvirt -y
-        sudo pip3 install pylint==3.3.4
+        sudo pip3 install --break-system-packages pylint==4.0.10
         pylint libvirtnbdbackup
         pylint virtnbdbackup
         pylint virtnbdrestore
         pylint virtnbd-nbdkit-plugin
     - name: Python typing tests
       run: |
-        sudo pip3 install mypy
-        sudo pip3 install types-paramiko types-tqdm
-        mypy libvirtnbdbackup
-        mypy virtnbdbackup
-        mypy virtnbdrestore
-        mypy virtnbdmap
-        mypy virtnbd-nbdkit-plugin
+        # use venv: type stubs require newer python packages than
+        # installed by the distribution, which pip can not replace.
+        python3 -m venv --system-site-packages "$RUNNER_TEMP/mypy"
+        "$RUNNER_TEMP/mypy/bin/pip" install mypy types-paramiko types-tqdm
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy libvirtnbdbackup
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdbackup
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdrestore
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdmap
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbd-nbdkit-plugin
     - name: Set up ssh access to localhost
       run: |
         sudo hostname -f
@@ -69,7 +71,7 @@ jobs:
           libvirt-clients \
           libvirt-daemon \
           libvirt-daemon-system \
-          qemu-kvm \
+          qemu-system-x86 \
           qemu-utils \
           python3-libnbd \
           python3-tqdm \
@@ -83,6 +85,8 @@ jobs:
           nbdkit-plugin-python \
           unzip \
           libnbd-bin \
+          swtpm \
+          swtpm-tools \
         ;
         # start daemon
         echo 'security_driver = "none"' | sudo tee -a /etc/libvirt/qemu.conf
@@ -92,11 +96,11 @@ jobs:
         sudo systemctl restart libvirtd
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (vm1)
-      run: cd t && sudo -E make vm1.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm1.tests && cd -
     - name: Execute tests (vm3)
-      run: cd t && sudo -E make vm3.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm3.tests && cd -
     - name: Execute tests (vm4)
-      run: cd t && sudo -E make vm4.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm4.tests && cd -
     - name: Perform installation
       run: sudo python3 setup.py install
     - name: Execute commands

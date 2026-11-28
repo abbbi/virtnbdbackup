@@ -5,6 +5,10 @@ Version 2.54
  * Add more type annotations. (#79)
  * virtnbdmap: fix wrong data on reads spanning extent boundaries.
  * virtnbdmap: add support for mounting compressed backups (#25)
+ * Backup and restore state of emulated (swtpm based) TPM devices. NVRAM
+ and TPM state are now captured at the point the backup job is started
+ (while the virtual machine is paused if --pause is used) instead of after
+ the disk backup has finished. (#169)
 
 Version 2.53
 ---------

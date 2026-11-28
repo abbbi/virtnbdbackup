@@ -6,6 +6,8 @@ VM="vm1"
 VM_IMAGE="${VM}/vm1-sda.qcow2"
 
 VM_UEFI_VARS="${VM}/UEFI_VARS.gz"
+# emulated (swtpm) TPM device attached
+VM_TPM="1"
 
 
 # following outputs are expected for this vm image
