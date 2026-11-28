@@ -39,13 +39,15 @@ jobs:
         pylint virtnbd-nbdkit-plugin
     - name: Python typing tests
       run: |
-        sudo pip3 install --break-system-packages mypy
-        sudo pip3 install --break-system-packages types-paramiko types-tqdm
-        mypy libvirtnbdbackup
-        mypy virtnbdbackup
-        mypy virtnbdrestore
-        mypy virtnbdmap
-        mypy virtnbd-nbdkit-plugin
+        # use venv: type stubs require newer python packages than
+        # installed by the distribution, which pip can not replace.
+        python3 -m venv --system-site-packages "$RUNNER_TEMP/mypy"
+        "$RUNNER_TEMP/mypy/bin/pip" install mypy types-paramiko types-tqdm
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy libvirtnbdbackup
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdbackup
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdrestore
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbdmap
+        "$RUNNER_TEMP/mypy/bin/python" -m mypy virtnbd-nbdkit-plugin
     - name: Set up ssh access to localhost
       run: |
         sudo hostname -f
