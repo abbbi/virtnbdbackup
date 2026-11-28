@@ -855,7 +855,7 @@ discussion](https://github.com/abbbi/virtnbdbackup/discussions/48)
 
 # Single file restore and instant recovery
 
-The `virtnbdmap` utility can be used to map uncompressed backup images from the
+The `virtnbdmap` utility can be used to map backup images (compressed or uncompressed) from the
 stream format into an accessible block device on the fly. This way, you can
 restore single files or even boot from an existing backup image without having
 to restore the complete dataset.

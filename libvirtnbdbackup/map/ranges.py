@@ -22,11 +22,62 @@ from typing import List, Dict, Tuple, IO, Any
 from argparse import Namespace
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup import output
+from libvirtnbdbackup import lz4
 from libvirtnbdbackup.output.exceptions import OutputException
 from libvirtnbdbackup.exceptions import RestoreError
 from libvirtnbdbackup.sparsestream import streamer
 from libvirtnbdbackup.sparsestream import types
 from libvirtnbdbackup.sparsestream.exceptions import StreamFormatException
+
+
+def _frameSize(reader: IO[Any], offset: int, csize: int) -> int:
+    """Return uncompressed size of the lz4 frame at offset, uses the
+    content size from the frame header if present, otherwise the frame
+    is decompressed."""
+    pos = reader.tell()
+    reader.seek(offset)
+    header = reader.read(min(csize, 32))
+    size = lz4.frameContentSize(header)
+    if not size:
+        reader.seek(offset)
+        size = len(lz4.decompressFrame(reader.read(csize)))
+    reader.seek(pos)
+    return size
+
+
+def _compressedFrames(
+    reader: IO[Any], start: int, length: int, csizes: Any
+) -> List[Dict[str, Any]]:
+    """Split a compressed data block into its lz4 frames. The trailer
+    entry is either the compressed size of a single frame (int) or a dict
+    {totalsize: [framesizes]} for blocks written in multiple chunks."""
+    if isinstance(csizes, dict):
+        frames = list(csizes.values())[0]
+    else:
+        frames = [csizes]
+
+    result = []
+    fileOffset = reader.tell()
+    originalOffset = start
+    for csize in frames:
+        size = _frameSize(reader, fileOffset, csize)
+        result.append(
+            {
+                "offset": fileOffset,
+                "originalOffset": originalOffset,
+                "length": size,
+                "compressedLength": csize,
+            }
+        )
+        fileOffset += csize
+        originalOffset += size
+
+    if originalOffset != start + length:
+        raise RestoreError(
+            f"Compressed frames at [{start}] decompress to "
+            f"[{originalOffset - start}] bytes, expected [{length}]"
+        )
+    return result
 
 
 def _parse(
@@ -40,39 +91,52 @@ def _parse(
         logging.error("Unable to read metadata header: %s", errmsg)
         raise RestoreError from errmsg
 
+    trailer = None
     if lib.isCompressed(meta):
-        logging.error("Mapping compressed images currently not supported.")
-        raise RestoreError
+        trailer = stream.readCompressionTrailer(reader)
+        logging.info("Found compression trailer in [%s]", reader.name)
 
     assert reader.read(len(sTypes.TERM)) == sTypes.TERM
 
     dataRanges: List = []
     count: int = 0
+    dataBlockCnt: int = 0
     while True:
         kind, start, length = stream.readFrame(reader)
         if kind == sTypes.STOP:
-            if dataRanges:
-                dataRanges[-1]["nextBlockOffset"] = None
             break
 
-        blockInfo: Dict[str, Any] = {}
-        blockInfo["count"] = count
-        blockInfo["offset"] = reader.tell()
-        blockInfo["originalOffset"] = start
-        blockInfo["nextOriginalOffset"] = start + length
-        blockInfo["length"] = length
-        blockInfo["data"] = kind == sTypes.DATA
-        blockInfo["file"] = os.path.abspath(reader.name)
-        blockInfo["inc"] = meta["incremental"]
+        base: Dict[str, Any] = {
+            "data": kind == sTypes.DATA,
+            "file": os.path.abspath(reader.name),
+            "inc": meta["incremental"],
+            "compressed": False,
+        }
+
+        if kind == sTypes.DATA and trailer is not None:
+            frames = _compressedFrames(reader, start, length, trailer[dataBlockCnt])
+            for frame in frames:
+                dataRanges.append({**base, **frame, "count": count, "compressed": True})
+                count += 1
+            reader.seek(sum(f["compressedLength"] for f in frames), os.SEEK_CUR)
+            assert reader.read(len(sTypes.TERM)) == sTypes.TERM
+            dataBlockCnt += 1
+            continue
+
+        dataRanges.append(
+            {
+                **base,
+                "count": count,
+                "offset": reader.tell(),
+                "originalOffset": start,
+                "length": length,
+            }
+        )
+        count += 1
 
         if kind == sTypes.DATA:
             reader.seek(length, os.SEEK_CUR)
             assert reader.read(len(sTypes.TERM)) == sTypes.TERM
-
-        nextBlockOffset = reader.tell() + sTypes.FRAME_LEN
-        blockInfo["nextBlockOffset"] = nextBlockOffset
-        dataRanges.append(blockInfo)
-        count += 1
 
     return dataRanges, meta
 

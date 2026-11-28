@@ -22,6 +22,7 @@ from typing import List, IO, Any
 from time import sleep
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup import output
+from libvirtnbdbackup import lz4
 
 
 def wait(offset: int, replayDevice: IO[Any], timeout: int = 60) -> None:
@@ -43,7 +44,7 @@ def replay(dataRanges: List, args: Namespace) -> None:
     logging.info("Replaying changes from incremental backups")
     blockListInc = list(
         filter(
-            lambda x: x["inc"] is True,
+            lambda x: x["inc"] is True and x["data"] is True,
             dataRanges,
         )
     )
@@ -72,7 +73,13 @@ def replay(dataRanges: List, args: Namespace) -> None:
                     replayDevice.tell(),
                 )
                 replayDevice.seek(extent["originalOffset"])
-                replayDevice.write(replaySrc.read(extent["length"]))
+                if extent.get("compressed"):
+                    data = lz4.decompressFrame(
+                        replaySrc.read(extent["compressedLength"])
+                    )
+                else:
+                    data = replaySrc.read(extent["length"])
+                replayDevice.write(data)
             replayDevice.seek(0)
             replayDevice.flush()
             progressBar.update(extent["length"])

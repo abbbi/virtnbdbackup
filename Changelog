@@ -4,6 +4,7 @@ Version 2.54
  exception: make guest.py backwarts compatible.
  * Add more type annotations.
  * virtnbdmap: fix wrong data on reads spanning extent boundaries.
+ * virtnbdmap: add support for mounting compressed backups (#25)
 
 Version 2.53
 ---------

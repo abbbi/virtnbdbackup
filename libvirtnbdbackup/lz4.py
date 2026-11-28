@@ -28,6 +28,12 @@ def decompressFrame(data: bytes) -> bytes:
     return lz4.frame.decompress(data)
 
 
+def frameContentSize(header: bytes) -> int:
+    """Return uncompressed size stored in lz4 frame header,
+    0 if the frame does not contain the size"""
+    return int(lz4.frame.get_frame_info(header).get("content_size") or 0)
+
+
 def compressFrame(data: bytes, level: int) -> bytes:
     """Compress block with to lz4 frame, checksums
     enabled for safety

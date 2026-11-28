@@ -18,15 +18,28 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import os
 import bisect
 import builtins
+import threading
+from collections import OrderedDict
 import json
 import pprint
 import nbdkit
+
+try:
+    import lz4.frame
+except ImportError:
+    lz4 = None
 
 API_VERSION = 2
 
 blockMap = None
 fullBlocks: list = []
 fullStarts: list = []
+# cache of recently decompressed lz4 frames, keyed by file offset
+frameCache: OrderedDict = OrderedDict()
+# limit cache by total size, single frames can be up to 32 MiB
+frameCacheMaxBytes = 128 * 1024 * 1024
+frameCacheBytes = 0
+frameCacheLock = threading.Lock()
 blockMapFile = None
 image = None
 debug = "0"
@@ -91,6 +104,8 @@ def config_complete():
     if not fullBlocks:
         raise RuntimeError("Blockmap contains no blocks from a full backup.")
     fullStarts = [b["originalOffset"] for b in fullBlocks]
+    if lz4 is None and any(b.get("compressed") for b in blockMap):
+        raise RuntimeError("Compressed backup requires python lz4 module.")
 
     pprint.pprint(blockMap)
 
@@ -148,6 +163,35 @@ def _hexdump(data: bytearray, width: int = 16):
         log(f"... ({zero_count} zero bytes skipped)")
 
 
+def _readFrame(h, block):
+    """Return decompressed data of an lz4 frame, frames are cached as
+    consecutive reads usually hit the same frame."""
+    global frameCacheBytes
+    key = block["offset"]
+    with frameCacheLock:
+        data = frameCache.get(key)
+        if data is not None:
+            frameCache.move_to_end(key)
+            return data
+
+    compressed = os.pread(h, block["compressedLength"], block["offset"])
+    data = lz4.frame.decompress(compressed)
+    if len(data) != block["length"]:
+        raise RuntimeError(
+            f"Decompressed frame at {key} has size {len(data)}, "
+            f"expected {block['length']}"
+        )
+
+    with frameCacheLock:
+        if key not in frameCache:
+            frameCache[key] = data
+            frameCacheBytes += len(data)
+        while frameCacheBytes > frameCacheMaxBytes and len(frameCache) > 1:
+            _, evicted = frameCache.popitem(last=False)
+            frameCacheBytes -= len(evicted)
+    return data
+
+
 def pread(h, buf, offset, _):
     """Return the right data during read operation.
 
@@ -173,7 +217,10 @@ def pread(h, buf, offset, _):
 
         toRead = min(end, blockEnd) - pos
         log(f"Processing block: {block}, reading {toRead} at disk offset {pos}")
-        if block["data"]:
+        if block["data"] and block.get("compressed"):
+            start = pos - block["originalOffset"]
+            data += _readFrame(h, block)[start : start + toRead]
+        elif block["data"]:
             fileOffset = block["offset"] + (pos - block["originalOffset"])
             chunk = os.pread(h, toRead, fileOffset)
             if len(chunk) != toRead:
