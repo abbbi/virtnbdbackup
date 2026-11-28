@@ -71,7 +71,7 @@ jobs:
           libvirt-clients \
           libvirt-daemon \
           libvirt-daemon-system \
-          qemu-kvm \
+          qemu-system-x86 \
           qemu-utils \
           python3-libnbd \
           python3-tqdm \
