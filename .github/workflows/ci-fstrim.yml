@@ -44,9 +44,6 @@ jobs:
         sudo rm -f /etc/apparmor.d/libvirt/libvirt*
         sudo systemctl start libvirtd
         sudo systemctl restart libvirtd
-        # test vms use the default network, make sure its active
-        sudo virsh net-list --all
-        sudo virsh net-info default | grep -q '^Active:.*yes' || sudo virsh net-start default
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (fstrim)
       run: cd t && sudo -E make fstrim.tests
