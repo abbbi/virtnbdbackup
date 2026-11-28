@@ -20,7 +20,7 @@ import string
 import random
 import logging
 from argparse import Namespace
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 import libvirt
 from libvirtnbdbackup.objects import DomainDisk
 from libvirtnbdbackup.virt.exceptions import (
@@ -235,7 +235,9 @@ class client:
         except libvirt.libvirtError as errmsg:
             log.warning("Failed to set autostart flag for domain: [%s]", errmsg)
 
-    def defineDomain(self, vmConfig: bytes, autoStart: bool) -> bool:
+    def defineDomain(
+        self, vmConfig: bytes, autoStart: bool
+    ) -> Optional[libvirt.virDomain]:
         """Define domain based on restored config"""
         try:
             log.info("Redefining domain based on adjusted config.")
@@ -243,12 +245,12 @@ class client:
             log.info("Successfully redefined domain [%s]", domObj.name())
         except libvirt.libvirtError as errmsg:
             log.error("Failed to define domain: [%s]", errmsg)
-            return False
+            return None
 
         if autoStart is True:
             self.domainAutoStart(domObj)
 
-        return True
+        return domObj
 
     def getDomainInfo(self, vmConfig: str) -> Dict[str, str]:
         """Return object with general vm information relevant
@@ -264,16 +266,6 @@ class client:
 
         log.debug("Domain Info: [%s]", settings)
         return settings
-
-    def getTPMDevice(self, vmConfig: str) -> bool:
-        """Check if virtual machine has configured an emulated (swtpm based) TPM device"""
-        tree = xml.asTree(vmConfig)
-        device = tree.find("devices/tpm")
-        if device is not None:
-            tpm = device.xpath("backend")[0].get("type")
-            return tpm == "emulator"
-
-        return False
 
     @staticmethod
     def getBackingStores(disk: xml._Element) -> List[str]:

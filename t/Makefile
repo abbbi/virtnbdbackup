@@ -49,10 +49,10 @@ define clean
 	@rm -rf checkpoints
 	@rm -f vmconfig*.xml
 	@umount -lf /empty || true
-	for vm in vm1 restore_vm1 vm2 vm3 vm4 vm5 vm6 fstrim nosparsedetect restored fstrimsmall fstest; do \
+	for vm in vm1 restore_vm1 restoretpm vm2 vm3 vm4 vm5 vm6 fstrim nosparsedetect restored fstrimsmall fstest; do \
 		if virsh list --all | grep $$vm; then \
 			virsh destroy $$vm; \
-			virsh undefine $$vm --checkpoints-metadata --nvram --managed-save; \
+			virsh undefine $$vm --checkpoints-metadata --nvram --managed-save --tpm; \
 		fi \
 	done
 endef

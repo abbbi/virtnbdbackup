@@ -31,6 +31,7 @@ from libvirtnbdbackup.output.exceptions import OutputException
 from libvirtnbdbackup.output.target import OutputTarget
 from libvirtnbdbackup.common import safeInfo
 from libvirtnbdbackup.virt import guest
+from libvirtnbdbackup.backup import vmstate
 
 
 log = logging.getLogger()
@@ -96,7 +97,10 @@ def backupBootConfig(args: Namespace, outputTarget: OutputTarget) -> None:
             tFile = os.path.join(args.output, f"{os.path.basename(val)}")
         log.info("Save additional boot config [%s] to: [%s]", setting, tFile)
         targetName = os.path.basename(tFile) if args.stdout else tFile
-        if args.sshClient:
+        data = vmstate.captured(args, vmstate.NVRAM, val)
+        if data is not None:
+            vmstate.write(outputTarget, targetName, data)
+        elif args.sshClient:
             with args.sshClient.sftp.open(val, "rb") as source:
                 outputTarget.add_stream(source, targetName)
         else:
@@ -197,6 +201,7 @@ def saveFiles(
     backupConfig(args, vmConfig, fileStream)
 
     backupBootConfig(args, fileStream)
+    vmstate.save(args, fileStream)
     for disk in disks:
         if disk.format.startswith("qcow"):
             backupDiskInfo(args, disk, fileStream)

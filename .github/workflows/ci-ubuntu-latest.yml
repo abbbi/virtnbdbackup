@@ -1,11 +1,11 @@
-name: virtnbdbackup CI on ubuntu-22.04
+name: virtnbdbackup CI on ubuntu-latest
 
 on: [push, pull_request]
 
 jobs:
   test:
 
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v7
@@ -23,7 +23,7 @@ jobs:
         codespell Changelog
     - name: Python code format test
       run: |
-        sudo pip3 install black==25.1.0
+        sudo pip3 install --break-system-packages black==25.1.0
         black --check .
         black --check virtnbdbackup
         black --check virtnbdrestore
@@ -32,15 +32,15 @@ jobs:
     - name: Python lint test
       run: |
         sudo apt-get install python3-colorlog python3-paramiko python3-libvirt -y
-        sudo pip3 install pylint==3.3.4
+        sudo pip3 install --break-system-packages pylint==3.3.4
         pylint libvirtnbdbackup
         pylint virtnbdbackup
         pylint virtnbdrestore
         pylint virtnbd-nbdkit-plugin
     - name: Python typing tests
       run: |
-        sudo pip3 install mypy
-        sudo pip3 install types-paramiko types-tqdm
+        sudo pip3 install --break-system-packages mypy
+        sudo pip3 install --break-system-packages types-paramiko types-tqdm
         mypy libvirtnbdbackup
         mypy virtnbdbackup
         mypy virtnbdrestore
@@ -83,6 +83,8 @@ jobs:
           nbdkit-plugin-python \
           unzip \
           libnbd-bin \
+          swtpm \
+          swtpm-tools \
         ;
         # start daemon
         echo 'security_driver = "none"' | sudo tee -a /etc/libvirt/qemu.conf
