@@ -32,7 +32,7 @@ jobs:
     - name: Python lint test
       run: |
         sudo apt-get install python3-colorlog python3-paramiko python3-libvirt -y
-        sudo pip3 install --break-system-packages pylint==3.3.4
+        sudo pip3 install --break-system-packages pylint==4.0.10
         pylint libvirtnbdbackup
         pylint virtnbdbackup
         pylint virtnbdrestore
