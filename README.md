@@ -46,6 +46,7 @@ of your `kvm/qemu` virtual machines.
     - [Using a separate network for data transfer](#using-a-separate-network-for-data-transfer)
     - [Piping data to other hosts](#piping-data-to-other-hosts)
   - [Kernel/initrd and additional files](#kernelinitrd-and-additional-files)
+  - [Emulated TPM devices (swtpm)](#emulated-tpm-devices-swtpm)
   - [Windows Bitlocker recovery keys](#windows-bitlocker-recovery-keys)
 - [Restore examples](#restore-examples)
   - [Dumping backup information](#dumping-backup-information)
