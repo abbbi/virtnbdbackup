@@ -63,26 +63,6 @@ def select(backupFiles: List[str], ident: str) -> Dict[str, str]:
     return {name: path for path, name, fileIdent in parsed if fileIdent == ident}
 
 
-def _exists(args: Namespace, path: str) -> bool:
-    if not lib.exists(args, path):
-        return False
-    if args.sshClient:
-        return len(args.sshClient.sftp.listdir(path)) > 0
-    return not os.path.isdir(path) or len(os.listdir(path)) > 0
-
-
-def _makedirs(args: Namespace, path: str) -> None:
-    if not args.sshClient:
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        return
-    parts = []
-    while path not in ("", "/") and not args.sshClient.exists(path):
-        parts.append(path)
-        path = os.path.dirname(path)
-    for part in reversed(parts):
-        args.sshClient.sftp.mkdir(part, 0o700)
-
-
 def _domainUuid(vmConfig: str, domObj: Optional[virDomain]) -> str:
     if domObj is not None:
         return domObj.UUIDString()
@@ -135,15 +115,18 @@ def restore(
 
     try:
         path = tpm.statePath(args, device, uuid)
-        if _exists(args, path):
+        if device.sourceType == "file":
+            stateDir = os.path.dirname(path)
+            targets = {tpm.STATEFILE: path}
+            existing = lib.exists(args, path)
+        else:
+            stateDir = path
+            targets = {name: os.path.join(path, name) for name in backupFiles}
+            existing = lib.exists(args, path) and len(lib.listdir(args, path)) > 0
+        if existing:
             log.warning("TPM state [%s] already exists, skipping.", path)
             return
-        if device.sourceType == "file":
-            targets = {tpm.STATEFILE: path}
-            _makedirs(args, os.path.dirname(path))
-        else:
-            targets = {name: os.path.join(path, name) for name in backupFiles}
-            _makedirs(args, path)
+        lib.makedirs(args, stateDir, 0o700)
     except (OSError, SSHException) as e:
         log.warning("Unable to restore TPM state to [%s]: [%s]", path, e)
         return

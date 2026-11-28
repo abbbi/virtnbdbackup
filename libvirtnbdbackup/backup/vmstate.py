@@ -75,12 +75,6 @@ def _stat(args: Namespace, path: str) -> os.stat_result:
     return os.stat(path)
 
 
-def _listdir(args: Namespace, path: str) -> List[str]:
-    if args.sshClient:
-        return args.sshClient.sftp.listdir(path)
-    return os.listdir(path)
-
-
 def _read(args: Namespace, path: str) -> bytes:
     if args.sshClient:
         with args.sshClient.sftp.open(path, "rb") as fh:
@@ -130,7 +124,7 @@ def _planTPM(args: Namespace, vmConfig: str, uuid: str) -> List[StateFile]:
 
         files = [
             StateFile(SWTPM, os.path.join(path, name), name)
-            for name in sorted(_listdir(args, path))
+            for name in sorted(lib.listdir(args, path))
             if tpm.isStateFile(name)
         ]
     except (OSError, SSHException) as e:

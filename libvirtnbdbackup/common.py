@@ -288,6 +288,29 @@ def copyFromSource(
         log.warning("Failed to copy [%s] to [%s]: [%s]", source, target, e)
 
 
+def listdir(args: Namespace, path: str) -> List[str]:
+    """List directory contents either locally or remote"""
+    if args.sshClient:
+        return args.sshClient.sftp.listdir(path)
+
+    return os.listdir(path)
+
+
+def makedirs(args: Namespace, path: str, mode: int = 0o777) -> None:
+    """Create directory including parent directories either
+    locally or remote"""
+    if not args.sshClient:
+        os.makedirs(path, mode=mode, exist_ok=True)
+        return
+
+    missing = []
+    while path not in ("", "/") and not exists(args, path):
+        missing.append(path)
+        path = os.path.dirname(path)
+    for directory in reversed(missing):
+        args.sshClient.sftp.mkdir(directory, mode)
+
+
 def remove(args: Namespace, file: str) -> None:
     """Remove file either locally or remote"""
     try:
