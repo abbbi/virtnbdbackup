@@ -46,4 +46,4 @@ jobs:
         sudo systemctl restart libvirtd
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (nosparsedetect)
-      run: cd t && sudo -E make nosparsedetect.tests
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make nosparsedetect.tests

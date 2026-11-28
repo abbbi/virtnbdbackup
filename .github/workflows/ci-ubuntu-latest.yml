@@ -96,11 +96,11 @@ jobs:
         sudo systemctl restart libvirtd
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (vm1)
-      run: cd t && sudo -E make vm1.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm1.tests && cd -
     - name: Execute tests (vm3)
-      run: cd t && sudo -E make vm3.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm3.tests && cd -
     - name: Execute tests (vm4)
-      run: cd t && sudo -E make vm4.tests && cd -
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make vm4.tests && cd -
     - name: Perform installation
       run: sudo python3 setup.py install
     - name: Execute commands

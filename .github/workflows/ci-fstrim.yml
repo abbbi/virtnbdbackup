@@ -46,4 +46,4 @@ jobs:
         sudo systemctl restart libvirtd
         sudo modprobe nbd max_partitions=10
     - name: Execute tests (fstrim)
-      run: cd t && sudo -E make fstrim.tests
+      run: cd t && sudo -E env GITHUB_JOB="$GITHUB_JOB" make fstrim.tests
