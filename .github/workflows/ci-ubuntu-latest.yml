@@ -40,7 +40,7 @@ jobs:
     - name: Python typing tests
       run: |
         sudo pip3 install mypy
-        sudo pip3 install types-paramiko
+        sudo pip3 install types-paramiko types-tqdm
         mypy libvirtnbdbackup
         mypy virtnbdbackup
         mypy virtnbdrestore
