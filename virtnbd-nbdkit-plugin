@@ -16,6 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import os
+import bisect
 import builtins
 import json
 import pprint
@@ -24,6 +25,8 @@ import nbdkit
 API_VERSION = 2
 
 blockMap = None
+fullBlocks: list = []
+fullStarts: list = []
 blockMapFile = None
 image = None
 debug = "0"
@@ -80,6 +83,15 @@ def config_complete():
     if not os.path.exists(blockMapFile):
         raise RuntimeError(f"Specified blockmap file: [{blockMapFile}] does not exit.")
 
+    global fullBlocks
+    global fullStarts
+    fullBlocks = sorted(
+        (b for b in blockMap if not b["inc"]), key=lambda b: b["originalOffset"]
+    )
+    if not fullBlocks:
+        raise RuntimeError("Blockmap contains no blocks from a full backup.")
+    fullStarts = [b["originalOffset"] for b in fullBlocks]
+
     pprint.pprint(blockMap)
 
 
@@ -103,12 +115,8 @@ def close(_):
 def get_size(_):
     """Loop through the metadata and calculate the complete
     virtual disk size"""
-    global blockMap
-    size = 0
-    for m in blockMap:
-        # use only size from full backup image
-        if m["file"] == image:
-            size += m["length"]
+    last = fullBlocks[-1]
+    size = last["originalOffset"] + last["length"]
     log(f"DISK SIZE: {size}")
     return size
 
@@ -143,109 +151,40 @@ def _hexdump(data: bytearray, width: int = 16):
 def pread(h, buf, offset, _):
     """Return the right data during read operation.
 
-    Function uses the generated block map to check where
-    in the stream format the required block offset is to
-    be found and maps it accordingly and returns requested
-    data.
-
-    There might be situations where this goes really wrong
-    and usually this results in an non-readable disk image.
-    By using the blockfilter plugin, it "should" work most
-    of the time, because the requested block size does
-    not span amongst multiple frames within the sparse
-    backup format.. as it should match the physical
-    sector size .. hopefully
+    Uses the block map of the full backup to locate every extent
+    covered by the requested range [offset, offset + len(buf)) and
+    reads the matching part of each: payload from the stream file
+    for data extents, zeroes for zero extents. Reads may start at
+    any position within an extent and span any number of extents.
     """
-    global blockMap
-    global hexdump
-
-    log(f"Handle: {h}")
-
-    # get block where offset sort of matches
+    end = offset + len(buf)
+    pos = offset
     data = bytearray()
 
-    blockListFull = sorted(
-        [
-            b
-            for b in blockMap
-            if b["originalOffset"] <= offset < (b["originalOffset"] + b["length"])
-            and not b["inc"]
-        ],
-        key=lambda x: x["originalOffset"],
-    )
-    log("-------------------------------------------")
-    log(f"matching blocklist from full backup: {blockListFull}")
-    log("-------------------------------------------")
-    if len(blockListFull) == 1:
-        log("using first block from blocklist")
-        block = blockListFull[0]
-    else:
-        log("Using block from full backup")
-        block = blockListFull[-1]
+    log(f"Handle: {h}, read offset: {offset}, length: {len(buf)}")
+    while pos < end:
+        idx = bisect.bisect_right(fullStarts, pos) - 1
+        if idx < 0:
+            raise RuntimeError(f"Unable to locate block for offset {pos}")
+        block = fullBlocks[idx]
+        blockEnd = block["originalOffset"] + block["length"]
+        if pos >= blockEnd:
+            raise RuntimeError(f"Offset {pos} beyond end of block map")
 
-    log(f"Processing block: {block}")
-
-    # where to read in the stream file
-    fileOffset = block["offset"] - block["originalOffset"] + offset
-    dataFile = block["file"]
-
-    log(f"READ FROM: {dataFile}")
-    log(f"READ AT: {fileOffset}")
-    log(f"READ: {len(buf)}")
-    log(f"BLOCK LENGTH: {block['length']}")
-
-    if len(buf) <= block["length"]:
-        log("Block found contains all required data")
-        if block["data"] is False:
-            data += b"\0" * len(buf)
+        toRead = min(end, blockEnd) - pos
+        log(f"Processing block: {block}, reading {toRead} at disk offset {pos}")
+        if block["data"]:
+            fileOffset = block["offset"] + (pos - block["originalOffset"])
+            chunk = os.pread(h, toRead, fileOffset)
+            if len(chunk) != toRead:
+                raise RuntimeError(
+                    f"Short read from file at {fileOffset}: "
+                    f"{len(chunk)} requested: {toRead}"
+                )
+            data += chunk
         else:
-            data += os.pread(h, len(buf), fileOffset)
-
-        buf[:] = data
-        if hexdump == "1":
-            _hexdump(data)
-        return
-
-    remaining = len(buf) - block["length"]
-    included = block["length"]
-    log(f"Read spans multiple blocks, need to read: {remaining} from next block.")
-    log(f"Read available data size {included} from current block.")
-    data += os.pread(h, included, fileOffset)
-
-    count = block["count"] + 1
-    while len(data) != len(buf):
-        log(f"Locate next available block number {count}")
-        next_block = [b for b in blockMap if b["count"] == count]
-        if not next_block:
-            raise RuntimeError("Unable to locate next block")
-
-        next_block = next_block[0]
-
-        log(f"Found next block: {next_block}")
-        if remaining >= next_block["length"]:
-            log("Next block does not contain all remaining data")
-            to_read = next_block["length"]
-            count += 1
-        else:
-            to_read = remaining
-
-        if next_block["data"]:
-            log(f"Read {to_read} data size at {next_block['offset']} from this block.")
-            data += os.pread(h, to_read, next_block["offset"])
-        else:
-            log(f"Next block contains zeroes, return {remaining} zeroes")
-            data += b"\0" * to_read
-
-        remaining -= to_read
-        if remaining == 0:
-            log("All requested data read")
-        else:
-            log(f"{remaining} data left to read, next block to request: {count}")
-
-    if len(data) != len(buf):
-        raise RuntimeError(
-            f"Unexpected short read from file. Read: {len(data)} requested: {len(buf)}"
-        )
+            data += b"\0" * toRead
+        pos += toRead
 
     if hexdump == "1":
         _hexdump(data)

@@ -209,8 +209,11 @@ class util:
             f"{args.listen_port}",
             "-e",
             f"{self.exportName}",
-            "--filter=blocksize",
+            # filter order matters: blocksize must sit closest to the
+            # plugin, otherwise the cow filter issues reads of its own
+            # block size (64k) directly to the plugin
             "--filter=cow",
+            "--filter=blocksize",
             "-v",
             "python",
             f"{nbdkitModule}",

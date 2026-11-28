@@ -171,6 +171,10 @@ def main() -> None:
         logging.error(e)
         sys.exit(1)
 
+    if not any(not r["inc"] for r in dataRanges):
+        logging.error("First file must be a full or copy backup: [%s]", dataFiles[0])
+        sys.exit(1)
+
     if not ranges.dump(blockMap, dataRanges):
         sys.exit(1)
     blockMap.flush()

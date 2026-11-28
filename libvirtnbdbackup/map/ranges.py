@@ -51,7 +51,8 @@ def _parse(
     while True:
         kind, start, length = stream.readFrame(reader)
         if kind == sTypes.STOP:
-            dataRanges[-1]["nextBlockOffset"] = None
+            if dataRanges:
+                dataRanges[-1]["nextBlockOffset"] = None
             break
 
         blockInfo: Dict[str, Any] = {}

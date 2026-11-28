@@ -47,11 +47,14 @@ def replay(dataRanges: List, args: Namespace) -> None:
             dataRanges,
         )
     )
+    if not blockListInc:
+        logging.info("No changed blocks found in incremental backups")
+        return
     dataSize = sum(extent["length"] for extent in blockListInc)
     progressBar = lib.progressBar(dataSize, "replaying..", args)
 
     with output.openfile(args.device, "wb") as replayDevice:
-        wait(blockListInc[-1]["originalOffset"], replayDevice)
+        wait(max(x["originalOffset"] for x in blockListInc), replayDevice)
         for extent in blockListInc:
             if args.noprogress:
                 logging.info(
