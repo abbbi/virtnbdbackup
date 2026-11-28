@@ -2,7 +2,7 @@ Version 2.54
 ---------
  * Running on python 3.6 caused TypeError: 'type' object is not subscriptable
  exception: make guest.py backwarts compatible.
- * Add more type annotations.
+ * Add more type annotations. (#79)
  * virtnbdmap: fix wrong data on reads spanning extent boundaries.
  * virtnbdmap: add support for mounting compressed backups (#25)
 

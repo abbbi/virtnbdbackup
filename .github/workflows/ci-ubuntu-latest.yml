@@ -41,10 +41,11 @@ jobs:
       run: |
         sudo pip3 install mypy
         sudo pip3 install types-paramiko
-        mypy --ignore-missing libvirtnbdbackup
-        mypy --ignore-missing virtnbdbackup
-        mypy --ignore-missing virtnbdrestore
-        mypy --ignore-missing virtnbdmap
+        mypy libvirtnbdbackup
+        mypy virtnbdbackup
+        mypy virtnbdrestore
+        mypy virtnbdmap
+        mypy virtnbd-nbdkit-plugin
     - name: Set up ssh access to localhost
       run: |
         sudo hostname -f

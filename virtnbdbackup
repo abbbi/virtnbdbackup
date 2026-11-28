@@ -20,7 +20,7 @@ import sys
 import signal
 import logging
 import argparse
-from typing import List
+from typing import Any, List
 from datetime import datetime
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -341,7 +341,7 @@ def main() -> None:
 
     checkpointStream.create(args.checkpointdir)
 
-    def connectionError(_, reason, args):
+    def connectionError(_: Any, reason: int, args: argparse.Namespace) -> None:
         """Callback if the libvirt connection drops mid
         data transfer, used to potentially cleanup the
         leftover backup job.
