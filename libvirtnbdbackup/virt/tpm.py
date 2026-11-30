@@ -22,9 +22,9 @@ import os
 import re
 import logging
 from argparse import Namespace
-from dataclasses import dataclass
 from typing import Optional, Tuple
 from libvirtnbdbackup.virt import xml
+from libvirtnbdbackup.objects import TPMDevice
 
 log = logging.getLogger("tpm")
 
@@ -43,20 +43,6 @@ STATEFILE = "statefile"
 STATE_FILE_RE = r"tpm[0-9.]*-[0-9]+\.(?:permall|volatilestate|savestate)"
 _STATE_FILE = re.compile(rf"^{STATE_FILE_RE}$")
 _BACKUP_FILE = re.compile(rf"^{BACKUP_PREFIX}({STATE_FILE_RE}|{STATEFILE})\.(.+)$")
-
-
-@dataclass
-class TPMDevice:
-    """Emulated TPM device attached to a virtual machine"""
-
-    version: str
-    # "dir" or "file": how swtpm stores its state
-    sourceType: str
-    # explicit state location configured within the domain
-    # config, empty if libvirt default location is used
-    sourcePath: str
-    # state is encrypted using a libvirt secret
-    secret: str
 
 
 def getDevice(vmConfig: str) -> Optional[TPMDevice]:

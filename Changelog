@@ -1,3 +1,7 @@
+Version 2.55
+---------
+ * Small code cleanups
+
 Version 2.54
 ---------
  * Running on python 3.6 caused TypeError: 'type' object is not subscriptable

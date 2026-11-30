@@ -106,3 +106,17 @@ class _ExtentObj:
     context: str
     length: int
     type: int
+
+
+@dataclass
+class TPMDevice:
+    """Emulated TPM device attached to a virtual machine"""
+
+    version: str
+    # "dir" or "file": how swtpm stores its state
+    sourceType: str
+    # explicit state location configured within the domain
+    # config, empty if libvirt default location is used
+    sourcePath: str
+    # state is encrypted using a libvirt secret
+    secret: str
