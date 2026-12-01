@@ -20,6 +20,7 @@ from typing import List, Any, Generator, Dict, Union
 from nbd import CONTEXT_BASE_ALLOCATION
 from libvirtnbdbackup.objects import Extent, _ExtentObj, Unix, TCP
 from libvirtnbdbackup.common import humanize, safeInfo
+from libvirtnbdbackup.exceptions import DiskBackupFailed
 
 log = logging.getLogger("extenthandler")
 
@@ -42,8 +43,8 @@ class ExtentHandler:
         self.useQemu = False
         self._maxRequestBlock: int = 4294967295
         self._align: int = 512
-        self.lastExtentLen: int = 0
-        self.offset: int = 0
+        self._size: int = 0
+        self._contextEnd: Dict[str, int] = {}
 
         if nbdFh.__class__.__name__ == "util":
             self.useQemu = True
@@ -77,19 +78,34 @@ class ExtentHandler:
     ) -> None:
         """Callback function called by libnbd for each extent
         that is returned
+
+        The NBD server may return a different amount of extents for
+        each meta context within one reply: qemu limits the number
+        of extents per context (NBD_MAX_BLOCK_STATUS_EXTENTS), so a
+        fragmented base:allocation map can end way before the dirty
+        bitmap does. Track the processed offset per meta context and
+        cut off parts of a reply that overlap with already received
+        extents, as the next request starts at the lowest offset
+        processed by any context.
         """
         log.debug("Metacontext is: %s", metacontext)
         log.debug("Offset is: %s", offset)
         log.debug("Status is: %s", status)
-        self.lastExtentLen = len(self._extentEntries[self._metaContext])
-        for entry in entries:
-            self._extentEntries[metacontext].append(entry)
+        if metacontext not in self._extentEntries:
+            log.debug("Ignoring extents for meta context: %s", metacontext)
+            return
+        end = self._contextEnd[metacontext]
+        pos = offset
+        for length, flags in zip(entries[0::2], entries[1::2]):
+            start = pos
+            pos = min(pos + length, self._size)
+            if pos <= end:
+                continue
+            self._extentEntries[metacontext] += [pos - max(start, end), flags]
+            end = pos
+        self._contextEnd[metacontext] = end
         log.debug("entries: %s", len(self._extentEntries[metacontext]))
-        log.debug("Processed offsets: %s", self.offset)
-        self.offset += sum(
-            self._extentEntries[self._metaContext][self.lastExtentLen :: 2]
-        )
-        self.lastExtentLen = len(self._extentEntries[self._metaContext])
+        log.debug("Processed offsets for [%s]: %s", metacontext, end)
 
     def _setRequestAligment(self) -> int:
         """Align request size to nbd server"""
@@ -155,17 +171,26 @@ class ExtentHandler:
     def queryExtentsNbd(self) -> List[_ExtentObj]:
         """Request used blocks/extents from the nbd service"""
         maxRequestLen = self._setRequestAligment()
-        size = self._nbdFh.nbd.get_size()
-        while self.offset < size:
-            if size < maxRequestLen:
-                request_length = size
-            else:
-                request_length = min(size - self.offset, maxRequestLen)
-            log.debug("Block status request length: %s", request_length)
-            self._nbdFh.nbd.block_status(
-                request_length, self.offset, self._getExtentCallback
+        self._size = self._nbdFh.nbd.get_size()
+        if not self._extentEntries:
+            raise DiskBackupFailed("NBD server exports no usable meta context.")
+        self._contextEnd = dict.fromkeys(self._extentEntries, 0)
+        offset = 0
+        while offset < self._size:
+            request_length = min(self._size - offset, maxRequestLen)
+            log.debug(
+                "Block status request offset: %s length: %s", offset, request_length
             )
-            log.debug("Extents: %s", self._extentEntries)
+            self._nbdFh.nbd.block_status(
+                request_length, offset, self._getExtentCallback
+            )
+            nextOffset = min(self._contextEnd.values())
+            if nextOffset <= offset:
+                raise DiskBackupFailed(
+                    f"NBD server returned no extents at offset [{offset}] "
+                    f"for meta contexts: {self._contextEnd}"
+                )
+            offset = nextOffset
 
         return self._extentsToObj()
 
@@ -262,6 +287,22 @@ class ExtentHandler:
 
         return result
 
+    def _checkCoverage(self, extentList: List[Extent]) -> None:
+        """Ensure the extents of each meta context cover the complete
+        virtual disk: a gap would cause dirty data regions to be
+        silently skipped during backup."""
+        covered: Dict[str, int] = dict.fromkeys(self._extentEntries, 0)
+        for extent in extentList:
+            covered[extent.context] = covered.get(extent.context, 0) + extent.length
+        # disk size is only known if extents are queried via libnbd,
+        # if qemu tools are used all contexts must at least match.
+        expected = self._size if self._size else max(covered.values(), default=0)
+        if any(length != expected for length in covered.values()):
+            raise DiskBackupFailed(
+                f"Incomplete extent information from NBD server: covered bytes "
+                f"per meta context: {covered}, expected: [{expected}]"
+            )
+
     def queryBlockStatus(self) -> List[Extent]:
         """Check the status for each extent, whether if it is
         real data or zeroes, return a list of extent objects
@@ -294,6 +335,7 @@ class ExtentHandler:
                 extObj.offset,
                 extObj.offset + extObj.length,
             )
+        self._checkCoverage(extentList)
         if self.no_sparse_detection is True:
             safeInfo("Skipping detection of sparse/fstrimmed blocks.")
             return extentList

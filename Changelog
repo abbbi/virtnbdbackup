@@ -1,6 +1,26 @@
 Version 2.55
 ---------
  * Small code cleanups
+ * extenthandler: fix silent data loss in inc/diff backup
+
+  Data loss occurred during inc/diff backups with sparse detection (the
+  default, without --qemu or --no-sparse-detection) when one NBD block status
+  request returned more than 131072 base:allocation extents. qemu cuts a reply
+  off at that limit, while the dirty bitmap reply still covers the whole
+  request. The offset only followed the bitmap, so the rest of the allocation
+  map was never requested, and dirty data beyond the cut-off point was skipped
+  without an error.
+
+  Affected images report allocation in pieces smaller than 64 KiB, for example
+  qcow2 with preallocation=metadata or extended_l2=on.  Default qcow2 images
+  (64 KiB clusters) cannot hit the limit.
+
+  Track the offset per meta context, request the missing range again, and fail
+  the backup if the extents don't cover the whole disk. This also fixes
+  "request out of bounds" errors during full backups of small fragmented
+  disks.
+
+  Add tests for this case in t/extentlimit.bats
 
 Version 2.54
 ---------
