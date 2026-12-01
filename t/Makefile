@@ -33,9 +33,12 @@ nosparsedetect.tests: $(bats)
 cbtmiss.tests: $(bats)
 	$(call clean)
 	export TEST=cbtmiss ; ./bats-core/bin/bats cbtmiss.bats
+extentlimit.tests: $(bats)
+	$(call clean)
+	export TEST=extentlimit ; ./bats-core/bin/bats extentlimit.bats
 
 
-all: | $(bats) vm1.tests vm2.tests vm3.tests vm4.tests fstrim.tests nosparsedetect.tests fstrimsmall.tests fstest.tests cbtmiss.tests
+all: | $(bats) vm1.tests vm2.tests vm3.tests vm4.tests fstrim.tests nosparsedetect.tests fstrimsmall.tests fstest.tests cbtmiss.tests extentlimit.tests
 
 clean:
 	$(call clean)
@@ -49,7 +52,7 @@ define clean
 	@rm -rf checkpoints
 	@rm -f vmconfig*.xml
 	@umount -lf /empty || true
-	for vm in vm1 restore_vm1 restoretpm vm2 vm3 vm4 vm5 vm6 fstrim nosparsedetect restored fstrimsmall fstest; do \
+	for vm in vm1 restore_vm1 restoretpm vm2 vm3 vm4 vm5 vm6 fstrim nosparsedetect restored fstrimsmall fstest extentlimit; do \
 		if virsh list --all | grep $$vm; then \
 			virsh destroy $$vm; \
 			virsh undefine $$vm --checkpoints-metadata --nvram --managed-save --tpm; \
