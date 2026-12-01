@@ -4,12 +4,12 @@ Version 2.55
  * extenthandler: fix silent data loss in inc/diff backup
 
   Data loss occurred during inc/diff backups with sparse detection (the
-  default, without --qemu or --no-sparse-detection) when one NBD block status
-  request returned more than 131072 base:allocation extents. qemu cuts a reply
-  off at that limit, while the dirty bitmap reply still covers the whole
-  request. The offset only followed the bitmap, so the rest of the allocation
-  map was never requested, and dirty data beyond the cut-off point was skipped
-  without an error.
+  default, without --qemu or --no-sparse-detection) when the range of one NBD
+  block status request held more than 131072 base:allocation extents. qemu
+  cuts the reply off at that limit, while the dirty bitmap reply still covers
+  the whole range. The offset only followed the bitmap, so the rest of the
+  allocation map was never requested, and dirty data beyond the cut-off point
+  was skipped without an error.
 
   Affected images report allocation in pieces smaller than 64 KiB, for example
   qcow2 with preallocation=metadata or extended_l2=on.  Default qcow2 images
