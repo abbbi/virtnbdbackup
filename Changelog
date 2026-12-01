@@ -15,6 +15,16 @@ Version 2.55
   qcow2 with preallocation=metadata or extended_l2=on.  Default qcow2 images
   (64 KiB clusters) cannot hit the limit.
 
+  Image types and probability for the issue to happen:
+  - Default qcow2: cannot happen. At most 65536 extents per 4 GiB. Most libvirt and virt-install users have these images.
+  - preallocation=metadata: affected (tested).
+  - extended_l2=on: affected (tested). It's opt-in and rarely used.
+
+  How users can check an image:
+   > qemu-img map --output=json disk.qcow2 | jq length
+
+  If the total is below 131072, the image can't have hit the bug
+
   Track the offset per meta context, request the missing range again, and fail
   the backup if the extents don't cover the whole disk. This also fixes
   "request out of bounds" errors during full backups of small fragmented
