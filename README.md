@@ -915,25 +915,23 @@ Disk /dev/nbd0: 2 GiB, 2147483648 bytes, 4194304 sectors
 ```
 
 You can also create an mapped "point in time" recovery image by passing a
-sequence of full and incremental backups as parameter. The changes from the
-incremental backups will then be replayed to the block device on the fly and
-the image will represent the latest state:
+sequence of full and incremental or differential backups as parameter. The
+block offsets from all files are merged and data is read from the most recent
+backup file which contains a block, so the image will represent the latest
+state without having to replay the changes to the block device first:
 
 ```console
 virtnbdmap -f /backupset/vm1/sda.full.data,/backupset/vm1/sda.inc.virtnbdbackup.1.data,/backupset/vm1/sda.inc.virtnbdbackup.2.data
 [..]
-[..] INFO virtnbdmap - main [MainThread]: Need to replay incremental backups
-[..] INFO virtnbdmap - main [MainThread]: Replaying offset 420 from /backup/sda.inc.virtnbdbackup.1.data
-[..] INFO virtnbdmap - main [MainThread]: Replaying offset 131534 from /backup/sda.inc.virtnbdbackup.1.data
+[..] INFO virtnbdmap - main [MainThread]: Merging block offsets from [3] files
 [..]
-[..] INFO virtnbdmap - main [MainThread]: Replaying offset 33534 from /backup/sda.inc.virtnbdbackup.2.data
 [..] INFO virtnbdmap - <module> [MainThread]: Done mapping backup image to [/dev/nbd0]
 [..] INFO virtnbdmap - <module> [MainThread]: Press CTRL+C to disconnect
 [..]
 ```
 
-The original image will be left untouched as nbdkits copy on write filter is
-used to replay the changes.
+The backup files will be left untouched as nbdkits copy on write filter is
+used to store changes written to the block device.
 
 Further you can create an overlay image via `qemu-img` and boot from it right
 away (or boot directly from the /dev/nbd0 device).

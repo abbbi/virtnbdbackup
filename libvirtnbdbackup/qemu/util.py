@@ -188,7 +188,7 @@ class util:
             raise
 
     def startNbdkitProcess(
-        self, args: Namespace, nbdkitModule: str, blockMap: str, fullImage: str
+        self, args: Namespace, nbdkitModule: str, blockMap: str
     ) -> processInfo:
         """Execute nbdkit process for virtnbdmap"""
         debug = "0"
@@ -219,7 +219,6 @@ class util:
             f"{nbdkitModule}",
             f"maxlen={args.blocksize}",
             f"blockmap={blockMap}",
-            f"disk={fullImage}",
             f"debug={debug}",
             f"hexdump={hexdump}",
             "-t",

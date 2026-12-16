@@ -15,7 +15,6 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import os
 import sys
 import tempfile
 import signal
@@ -26,13 +25,11 @@ from functools import partial
 from libvirtnbdbackup import argopt
 from libvirtnbdbackup import __version__
 from libvirtnbdbackup import sighandle
-from libvirtnbdbackup.map import changes
 from libvirtnbdbackup.map import ranges
 from libvirtnbdbackup.map import requirements
 from libvirtnbdbackup.qemu import util as qemu
 from libvirtnbdbackup.qemu.exceptions import ProcessError, QemuHelperError
 from libvirtnbdbackup.exceptions import RestoreError
-from libvirtnbdbackup.output.exceptions import OutputException
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.logcount import logCount
 from libvirtnbdbackup.sparsestream import streamer
@@ -151,13 +148,9 @@ def main() -> None:
 
     if len(dataFiles) > 1 and not "full.data" in dataFiles[0]:
         logging.error("Sequence must start with a full backup")
-    if len(dataFiles) > 1 and args.readonly:
-        logging.error("Device mapping with incrementals doesn't work in readonly mode")
 
     if counter.count.errors > 0:
         sys.exit(1)
-
-    fullImage = os.path.abspath(dataFiles[0])
 
     stream = streamer.SparseStream(types)
     sTypes = types.SparseStreamTypes()
@@ -175,6 +168,10 @@ def main() -> None:
         logging.error("First file must be a full or copy backup: [%s]", dataFiles[0])
         sys.exit(1)
 
+    if len(dataFiles) > 1:
+        logging.info("Merging block offsets from [%s] files", len(dataFiles))
+        dataRanges = ranges.merge(dataRanges)
+
     if not ranges.dump(blockMap, dataRanges):
         sys.exit(1)
     blockMap.flush()
@@ -184,9 +181,7 @@ def main() -> None:
 
     qFh = qemu.util(args.export_name)
     try:
-        nbdkitProcess = qFh.startNbdkitProcess(
-            args, nbdkitModule, blockMap.name, fullImage
-        )
+        nbdkitProcess = qFh.startNbdkitProcess(args, nbdkitModule, blockMap.name)
     except QemuHelperError as e:
         logging.error("Failed to start nbdkit process: [%s]", e)
         sys.exit(1)
@@ -233,15 +228,6 @@ def main() -> None:
                 logging.error("Failed to map device:")
                 logging.error("Stderr: [%s]", str(e))
                 lib.killProc(nbdkitProcess.pid)
-
-    if len(dataFiles) > 1:
-        try:
-            changes.replay(dataRanges, args)
-        except OutputException as e:
-            logging.error("Failed to replay changes: %s", e)
-            qemu.util("").disconnect(args.device)
-            lib.killProc(nbdkitProcess.pid)
-            sys.exit(1)
 
     logging.info("Done mapping backup image to [%s]", args.device)
     logging.info("Press CTRL+C to disconnect")
