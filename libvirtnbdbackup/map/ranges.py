@@ -22,9 +22,7 @@ from itertools import groupby
 from typing import List, Dict, Tuple, IO, Any, Optional
 from argparse import Namespace
 from libvirtnbdbackup import common as lib
-from libvirtnbdbackup import output
 from libvirtnbdbackup import lz4
-from libvirtnbdbackup.output.exceptions import OutputException
 from libvirtnbdbackup.exceptions import RestoreError
 from libvirtnbdbackup.sparsestream import streamer
 from libvirtnbdbackup.sparsestream import types
@@ -153,8 +151,12 @@ def get(
     dataRanges = []
     for dFile in dataFiles:
         try:
-            reader = output.openfile(dFile, "rb")
-        except OutputException as e:
+            # only the frame headers are read, the data in between is
+            # skipped: a buffered reader would fetch a complete buffer
+            # from the file for each header
+            # pylint: disable=consider-using-with
+            reader = open(dFile, "rb", buffering=0)
+        except OSError as e:
             logging.error("[%s]: [%s]", dFile, e)
             raise RestoreError from e
 
