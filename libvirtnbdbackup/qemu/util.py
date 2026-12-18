@@ -214,7 +214,10 @@ class util:
             # block size (64k) directly to the plugin
             "--filter=cow",
             "--filter=blocksize",
-            "-v",
+            # verbose output is only needed for debug messages: once nbdkit
+            # forks into the background it goes to the logfile, one line per
+            # request and filter
+            *(["-v"] if debug == "1" else []),
             "python",
             f"{nbdkitModule}",
             f"maxlen={args.blocksize}",
