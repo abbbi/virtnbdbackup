@@ -224,6 +224,7 @@ class util:
             f"blockmap={blockMap}",
             f"debug={debug}",
             f"hexdump={hexdump}",
+            "cow-block-size=4096",
             "-t",
             f"{args.threads}",
         ]

@@ -99,7 +99,7 @@ def config_complete() -> None:
     if lz4 is None and any(b.get("compressed") for b in blockMap):
         raise RuntimeError("Compressed backup requires python lz4 module.")
 
-    pprint.pprint(blockMap)
+    log(pprint.pformat(blockMap))
 
 
 def thread_model() -> int:
