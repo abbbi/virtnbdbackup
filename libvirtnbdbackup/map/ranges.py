@@ -18,12 +18,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import os
 import logging
 import json
-from typing import List, Dict, Tuple, IO, Any
+from itertools import groupby
+from typing import List, Dict, Tuple, IO, Any, Optional
 from argparse import Namespace
 from libvirtnbdbackup import common as lib
-from libvirtnbdbackup import output
 from libvirtnbdbackup import lz4
-from libvirtnbdbackup.output.exceptions import OutputException
 from libvirtnbdbackup.exceptions import RestoreError
 from libvirtnbdbackup.sparsestream import streamer
 from libvirtnbdbackup.sparsestream import types
@@ -67,6 +66,7 @@ def _compressedFrames(
                 "originalOffset": originalOffset,
                 "length": size,
                 "compressedLength": csize,
+                "frameOffset": 0,
             }
         )
         fileOffset += csize
@@ -151,8 +151,12 @@ def get(
     dataRanges = []
     for dFile in dataFiles:
         try:
-            reader = output.openfile(dFile, "rb")
-        except OutputException as e:
+            # only the frame headers are read, the data in between is
+            # skipped: a buffered reader would fetch a complete buffer
+            # from the file for each header
+            # pylint: disable=consider-using-with
+            reader = open(dFile, "rb", buffering=0)
+        except OSError as e:
             logging.error("[%s]: [%s]", dFile, e)
             raise RestoreError from e
 
@@ -171,6 +175,56 @@ def get(
         reader.close()
 
     return dataRanges
+
+
+def _cut(block: Dict[str, Any], start: int, end: int) -> Dict[str, Any]:
+    """Return the part of a block between the disk offsets start and
+    end. Data blocks point to the matching position in the backup file,
+    compressed blocks to the position within the decompressed lz4 frame."""
+    skip = start - block["originalOffset"]
+    part = {**block, "originalOffset": start, "length": end - start}
+    if block["compressed"]:
+        part["frameOffset"] = block["frameOffset"] + skip
+    elif block["data"]:
+        part["offset"] = block["offset"] + skip
+    return part
+
+
+def _overlay(base: List, blocks: List) -> List:
+    """Replace the ranges in base which are covered by the blocks of a
+    more recent backup. Both lists must be sorted by disk offset."""
+    result: List = []
+    pending = iter(base)
+    old: Optional[Dict[str, Any]] = next(pending, None)
+    for new in blocks:
+        start = new["originalOffset"]
+        end = start + new["length"]
+        while old is not None and old["originalOffset"] < end:
+            oldStart = old["originalOffset"]
+            oldEnd = oldStart + old["length"]
+            if oldStart < start:
+                result.append(_cut(old, oldStart, min(oldEnd, start)))
+            if oldEnd > end:
+                old = _cut(old, end, oldEnd)
+                break
+            old = next(pending, None)
+        result.append(new)
+
+    if old is not None:
+        result.append(old)
+    result.extend(pending)
+    return result
+
+
+def merge(dataRanges: List) -> List:
+    """Merge the blocks of all backup files into one block map for the
+    virtual disk. Blocks from an incremental or differential backup
+    replace the ranges they cover in the files before them, so each
+    offset points to the most recent backup which contains it."""
+    merged: List = []
+    for _, blocks in groupby(dataRanges, key=lambda x: x["file"]):
+        merged = _overlay(merged, list(blocks))
+    return merged
 
 
 def dump(tfile: IO, dataRanges: List) -> bool:

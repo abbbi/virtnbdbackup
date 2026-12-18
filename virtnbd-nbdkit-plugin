@@ -22,7 +22,7 @@ import threading
 from collections import OrderedDict
 import json
 import pprint
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import nbdkit
 
 try:
@@ -32,17 +32,16 @@ except ImportError:
 
 API_VERSION = 2
 
-blockMap: Optional[List[Dict[str, Any]]] = None
-fullBlocks: List[Dict[str, Any]] = []
-fullStarts: List[int] = []
-# cache of recently decompressed lz4 frames, keyed by file offset
-frameCache: "OrderedDict[int, bytes]" = OrderedDict()
+blockMap: List[Dict[str, Any]] = []
+blockStarts: List[int] = []
+dataFiles: List[str] = []
+# cache of recently decompressed lz4 frames, keyed by file and offset
+frameCache: "OrderedDict[Tuple[str, int], bytes]" = OrderedDict()
 # limit cache by total size, single frames can be up to 32 MiB
 frameCacheMaxBytes = 128 * 1024 * 1024
 frameCacheBytes = 0
 frameCacheLock = threading.Lock()
 blockMapFile: Optional[str] = None
-image: Optional[str] = None
 debug = "0"
 hexdump = "0"
 
@@ -54,16 +53,12 @@ def config(key: str, value: str) -> None:
     builtins as the python plugin itself defines it again"""
     global blockMap
     global blockMapFile
-    global image
     global debug
     global hexdump
     if key == "blockmap":
         blockMapFile = value
         with builtins.open(blockMapFile, "rb") as fh:
             blockMap = json.loads(fh.read())
-        return
-    if key == "disk":
-        image = value
         return
     if key == "debug":
         debug = value
@@ -84,31 +79,27 @@ def log(msg: str) -> None:
 
 def config_complete() -> None:
     """Check if we have all required parameters"""
-    global image
     global blockMap
     global blockMapFile
-    if image is None or blockMap is None or blockMapFile is None:
-        raise RuntimeError(
-            "Missing parameter: path to blockmap and disk files required."
-        )
+    if blockMapFile is None:
+        raise RuntimeError("Missing parameter: path to blockmap file required.")
 
-    if not os.path.exists(image):
-        raise RuntimeError(f"Specified image file: [{image}] does not exist.")
     if not os.path.exists(blockMapFile):
         raise RuntimeError(f"Specified blockmap file: [{blockMapFile}] does not exit.")
+    if not blockMap:
+        raise RuntimeError("Blockmap contains no blocks.")
 
-    global fullBlocks
-    global fullStarts
-    fullBlocks = sorted(
-        (b for b in blockMap if not b["inc"]), key=lambda b: b["originalOffset"]
-    )
-    if not fullBlocks:
-        raise RuntimeError("Blockmap contains no blocks from a full backup.")
-    fullStarts = [b["originalOffset"] for b in fullBlocks]
+    global blockStarts
+    global dataFiles
+    blockStarts = [b["originalOffset"] for b in blockMap]
+    dataFiles = sorted({b["file"] for b in blockMap})
+    for dataFile in dataFiles:
+        if not os.path.exists(dataFile):
+            raise RuntimeError(f"Backup file: [{dataFile}] does not exist.")
     if lz4 is None and any(b.get("compressed") for b in blockMap):
         raise RuntimeError("Compressed backup requires python lz4 module.")
 
-    pprint.pprint(blockMap)
+    log(pprint.pformat(blockMap))
 
 
 def thread_model() -> int:
@@ -116,23 +107,23 @@ def thread_model() -> int:
     return nbdkit.THREAD_MODEL_PARALLEL
 
 
-def open(_: bool) -> int:
+def open(_: bool) -> Dict[str, int]:
     """Open backup files and return FD for each"""
-    assert image is not None
-    fd = os.open(image, os.O_RDONLY)
-    log(f"File descriptors: {fd}")
-    return fd
+    fds = {dataFile: os.open(dataFile, os.O_RDONLY) for dataFile in dataFiles}
+    log(f"File descriptors: {fds}")
+    return fds
 
 
-def close(h: int) -> None:
-    """Close file descriptor opened for the connection"""
-    os.close(h)
+def close(h: Dict[str, int]) -> None:
+    """Close file descriptors opened for the connection"""
+    for fd in h.values():
+        os.close(fd)
 
 
-def get_size(_: int) -> int:
+def get_size(_: Dict[str, int]) -> int:
     """Loop through the metadata and calculate the complete
     virtual disk size"""
-    last = fullBlocks[-1]
+    last = blockMap[-1]
     size = last["originalOffset"] + last["length"]
     log(f"DISK SIZE: {size}")
     return size
@@ -165,23 +156,23 @@ def _hexdump(data: bytearray, width: int = 16) -> None:
         log(f"... ({zero_count} zero bytes skipped)")
 
 
-def _readFrame(h: int, block: Dict[str, Any]) -> bytes:
+def _readFrame(h: Dict[str, int], block: Dict[str, Any]) -> bytes:
     """Return decompressed data of an lz4 frame, frames are cached as
     consecutive reads usually hit the same frame."""
     global frameCacheBytes
-    key = block["offset"]
+    key = (block["file"], block["offset"])
     with frameCacheLock:
         data = frameCache.get(key)
         if data is not None:
             frameCache.move_to_end(key)
             return data
 
-    compressed = os.pread(h, block["compressedLength"], block["offset"])
+    compressed = os.pread(h[block["file"]], block["compressedLength"], block["offset"])
     data = lz4.frame.decompress(compressed)
-    if len(data) != block["length"]:
+    if len(data) < block["frameOffset"] + block["length"]:
         raise RuntimeError(
             f"Decompressed frame at {key} has size {len(data)}, "
-            f"expected {block['length']}"
+            f"expected at least {block['frameOffset'] + block['length']}"
         )
 
     with frameCacheLock:
@@ -194,14 +185,15 @@ def _readFrame(h: int, block: Dict[str, Any]) -> bytes:
     return data
 
 
-def pread(h: int, buf: bytearray, offset: int, _: int) -> None:
+def pread(h: Dict[str, int], buf: bytearray, offset: int, _: int) -> None:
     """Return the right data during read operation.
 
-    Uses the block map of the full backup to locate every extent
-    covered by the requested range [offset, offset + len(buf)) and
-    reads the matching part of each: payload from the stream file
-    for data extents, zeroes for zero extents. Reads may start at
-    any position within an extent and span any number of extents.
+    Uses the block map to locate every extent covered by the
+    requested range [offset, offset + len(buf)) and reads the
+    matching part of each: payload from the stream file which
+    holds the most recent version for data extents, zeroes for
+    zero extents. Reads may start at any position within an
+    extent and span any number of extents.
     """
     end = offset + len(buf)
     pos = offset
@@ -209,10 +201,10 @@ def pread(h: int, buf: bytearray, offset: int, _: int) -> None:
 
     log(f"Handle: {h}, read offset: {offset}, length: {len(buf)}")
     while pos < end:
-        idx = bisect.bisect_right(fullStarts, pos) - 1
+        idx = bisect.bisect_right(blockStarts, pos) - 1
         if idx < 0:
             raise RuntimeError(f"Unable to locate block for offset {pos}")
-        block = fullBlocks[idx]
+        block = blockMap[idx]
         blockEnd = block["originalOffset"] + block["length"]
         if pos >= blockEnd:
             raise RuntimeError(f"Offset {pos} beyond end of block map")
@@ -220,11 +212,11 @@ def pread(h: int, buf: bytearray, offset: int, _: int) -> None:
         toRead = min(end, blockEnd) - pos
         log(f"Processing block: {block}, reading {toRead} at disk offset {pos}")
         if block["data"] and block.get("compressed"):
-            start = pos - block["originalOffset"]
+            start = block["frameOffset"] + pos - block["originalOffset"]
             data += _readFrame(h, block)[start : start + toRead]
         elif block["data"]:
             fileOffset = block["offset"] + (pos - block["originalOffset"])
-            chunk = os.pread(h, toRead, fileOffset)
+            chunk = os.pread(h[block["file"]], toRead, fileOffset)
             if len(chunk) != toRead:
                 raise RuntimeError(
                     f"Short read from file at {fileOffset}: "
