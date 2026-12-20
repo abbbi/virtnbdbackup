@@ -51,10 +51,11 @@ class Backup:
             log.info("Reconnecting remote system to stop backup job.")
             try:
                 virtClient = virt.client(args)
+                virtClient.connect()
                 domObj = virtClient.getDomain(args.domain)
             except virt.exceptions.connectionFailed as e:
                 log.error("Reconnecting remote host failed: [%s]", e)
-                log.error("Unable to stop backup job on remote system.", e)
+                log.error("Unable to stop backup job on remote system.")
                 sys.exit(1)
 
         log.info("Cleanup: Stopping backup job.")
