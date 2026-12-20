@@ -71,6 +71,7 @@ class TCP(nbdConn):
     hostname: str
     tls: bool
     port: int = 10809
+    timeout: int = 120
     backupSocket: str = ""
     uri_prefix = "nbd://"
 

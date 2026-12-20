@@ -48,7 +48,9 @@ def setup(
             args.nbd_port,
         )
         proc = qFh.startRemoteRestoreNbdServer(args, targetFile)
-        cType = nbdcli.TCP(exportName, "", remoteIP, args.tls, args.nbd_port)
+        cType = nbdcli.TCP(
+            exportName, "", remoteIP, args.tls, args.nbd_port, args.nbd_timeout
+        )
 
     nbdClient = nbdcli.client(cType, False)
     logging.info("Started NBD server, PID: [%s]", proc.pid)
