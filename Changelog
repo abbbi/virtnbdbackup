@@ -1,7 +1,7 @@
 Version 2.56
 ---------
  * Fix AttributeError: 'NoneType' object has no attribute 'lookupByName' if
- signals are catched (#329).
+ signals are caught (#329).
 
 Version 2.55
 ---------
