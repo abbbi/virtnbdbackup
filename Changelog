@@ -2,6 +2,8 @@ Version 2.56
 ---------
  * Fix AttributeError: 'NoneType' object has no attribute 'lookupByName' if
  signals are caught (#329).
+ * Add --nbd-timeout option (#329): Set timeout option on the NBD socket
+ used by libnbd to detect stalled connections during backup.
 
 Version 2.55
 ---------

@@ -73,7 +73,9 @@ def connect(  # pylint: disable=too-many-arguments
 
     cType: Union[nbdcli.TCP, nbdcli.Unix]
     if virtClient.remoteHost != "":
-        cType = nbdcli.TCP(disk.target, metaContext, remoteIP, args.tls, port)
+        cType = nbdcli.TCP(
+            disk.target, metaContext, remoteIP, args.tls, port, args.nbd_timeout
+        )
     else:
         cType = nbdcli.Unix(disk.target, metaContext, socket)
 

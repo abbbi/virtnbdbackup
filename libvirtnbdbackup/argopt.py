@@ -105,6 +105,17 @@ def addRemoteArgs(opt: _ArgumentGroup) -> None:
         ),
     )
     opt.add_argument(
+        "--nbd-timeout",
+        type=int,
+        default=120,
+        required=False,
+        help=(
+            "Seconds after which a stalled remote NBD connection is"
+            " considered dead and the operation fails, 0 to wait"
+            " forever. (default: %(default)s)"
+        ),
+    )
+    opt.add_argument(
         "--tls",
         action="store_true",
         required=False,

@@ -16,6 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import os
+import socket
 import logging
 from time import sleep
 from typing import Any, Union
@@ -64,6 +65,42 @@ class client:
 
         log.debug("Block size supported by NBD server: [%s]", maxSize)
 
+    def _setKeepalive(self) -> None:
+        """libnbd waits for replies with an infinite poll() and sets no
+        keepalive on TCP sockets: if the network drops without the peer
+        being able to send a RST (e.g. client IP address changes),
+        requests block forever. Enable TCP keepalive and a user timeout
+        on the socket libnbd uses, so the kernel fails the connection
+        after the configured timeout and the pending libnbd request
+        raises an error. Applies to TCP connections only."""
+        timeout = getattr(self.cType, "timeout", 0)
+        if timeout <= 0:
+            return
+
+        # dup() refers to the same socket: options set on it apply to
+        # libnbd's file descriptor, closing it leaves libnbd's fd open.
+        sock = socket.socket(fileno=os.dup(self.nbd.aio_get_fd()))
+        try:
+            if sock.family not in (socket.AF_INET, socket.AF_INET6):
+                return
+            # Start probing an idle connection well before the timeout
+            # expires. Once probes are sent, TCP_USER_TIMEOUT decides
+            # when the connection is dropped, not TCP_KEEPCNT.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            sock.setsockopt(
+                socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, max(1, min(30, timeout // 4))
+            )
+            sock.setsockopt(
+                socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, max(1, min(10, timeout // 12))
+            )
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 6)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, timeout * 1000)
+            log.debug("NBD connection timeout set to [%s] seconds.", timeout)
+        except OSError as e:
+            log.warning("Unable to set TCP keepalive on NBD connection: [%s]", e)
+        finally:
+            sock.close()
+
     def _connect(self) -> nbd.NBD:
         """Setup connection to NBD server endpoint, return
         connection handle
@@ -88,6 +125,7 @@ class client:
         except nbd.Error as e:
             raise exceptions.NbdConnectionError(f"Unable to connect nbd server: {e}")
 
+        self._setKeepalive()
         self._getBlockInfo()
 
         return self.nbd
