@@ -1,3 +1,7 @@
+Version 2.57
+---------
+ * virtnbdmap: read incremental backups directly, drop replay (#326)
+
 Version 2.56
 ---------
  * Fix AttributeError: 'NoneType' object has no attribute 'lookupByName' if
