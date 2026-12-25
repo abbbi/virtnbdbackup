@@ -3,6 +3,7 @@ Version 2.57
  * virtnbdmap: read incremental backups directly, drop replay (#326), this
  enhances performance during mapping of big virtual disks.
  * virtnbdmap: remove now obsolete --no-progress option.
+ * virtnbdbackup: use fixed command list for nbdinfo call, set shell=False
 
 Version 2.56
 ---------

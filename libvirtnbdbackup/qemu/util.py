@@ -64,11 +64,11 @@ class util:
     @staticmethod
     def map(cType: Union[Unix, TCP], context: str) -> str:
         """Read extent map using nbdinfo utility"""
-        cmd = f"nbdinfo --json --map={context} '{cType.uri}'"
-        log.debug("Starting CMD: [%s]", cmd)
+        cmd = ["nbdinfo", "--json", f"--map={context}", cType.uri]
+        log.debug("Starting CMD: [%s]", " ".join(cmd))
         extentMap = subprocess.run(
             cmd,
-            shell=True,
+            shell=False,
             check=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
