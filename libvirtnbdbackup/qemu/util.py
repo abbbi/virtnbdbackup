@@ -188,7 +188,7 @@ class util:
             raise
 
     def startNbdkitProcess(
-        self, args: Namespace, nbdkitModule: str, blockMap: str, fullImage: str
+        self, args: Namespace, nbdkitModule: str, blockMap: str
     ) -> processInfo:
         """Execute nbdkit process for virtnbdmap"""
         debug = "0"
@@ -214,14 +214,17 @@ class util:
             # block size (64k) directly to the plugin
             "--filter=cow",
             "--filter=blocksize",
-            "-v",
+            # verbose output is only needed for debug messages: once nbdkit
+            # forks into the background it goes to the logfile, one line per
+            # request and filter
+            *(["-v"] if debug == "1" else []),
             "python",
             f"{nbdkitModule}",
             f"maxlen={args.blocksize}",
             f"blockmap={blockMap}",
-            f"disk={fullImage}",
             f"debug={debug}",
             f"hexdump={hexdump}",
+            "cow-block-size=4096",
             "-t",
             f"{args.threads}",
         ]
