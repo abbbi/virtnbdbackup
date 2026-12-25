@@ -101,14 +101,6 @@ def main() -> None:
         type=str,
         help="Port for nbdkit process to listen on. (default: %(default)s)",
     )
-    opt.add_argument(
-        "-n",
-        "--noprogress",
-        required=False,
-        action="store_true",
-        default=False,
-        help="Disable progress bar",
-    )
     logopt = parser.add_argument_group("Logging options")
     argopt.addLogArgs(logopt, parser.prog)
     argopt.addLogColorArgs(logopt)
