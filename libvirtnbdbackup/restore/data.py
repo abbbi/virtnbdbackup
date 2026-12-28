@@ -90,8 +90,14 @@ def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statem
     pprint.pprint(meta)
     assert reader.read(len(sTypes.TERM)) == sTypes.TERM
 
+    diskSize = connection.nbd.get_size()
+
     progressBar = lib.progressBar(
-        meta["dataSize"], f"restoring disk [{meta['diskName']}]", args
+        meta["dataSize"],
+        f"restoring disk [{meta['diskName']}]",
+        args,
+        meta["diskName"],
+        diskSize,
     )
     dataSize: int = 0
     dataBlockCnt: int = 0

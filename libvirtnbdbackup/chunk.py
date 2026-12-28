@@ -23,6 +23,7 @@ from libvirtnbdbackup import lz4
 from libvirtnbdbackup.exceptions import DiskBackupFailed
 from libvirtnbdbackup.objects import Extent
 from libvirtnbdbackup.nbdcli.client import client as nbdClient
+from libvirtnbdbackup.common import JsonProgress
 
 # pylint: disable=too-many-arguments,too-many-positional-arguments
 
@@ -33,7 +34,7 @@ def write(
     nbdCon: nbdClient,
     btype: str,
     compress: Union[bool, int],
-    pbar: tqdm,
+    pbar: Union[tqdm, "JsonProgress"],
 ) -> Tuple[int, List[int]]:
     """During extent processing, consecutive blocks with
     the same type(data or zeroed) are unified into one big chunk.
@@ -79,7 +80,7 @@ def read(
     length: int,
     nbdCon: nbdClient,
     compression: bool,
-    pbar: tqdm,
+    pbar: Union[tqdm, "JsonProgress"],
 ) -> int:
     """Read data from reader and write to nbd connection
 

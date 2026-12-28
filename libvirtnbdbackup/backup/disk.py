@@ -116,9 +116,10 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         lib.humanize(thinBackupSize),
     )
 
-    if args.level in ("inc", "diff") and thinBackupSize == 0:
+    emptyDisk = args.level in ("inc", "diff") and thinBackupSize == 0
+    disableProgress = args.noprogress or (emptyDisk and not args.json)
+    if emptyDisk:
         lib.safeInfo("No dirty blocks found")
-        args.noprogress = True
 
     targetFile, targetFilePartial = target.Set(args, disk)
 
@@ -147,7 +148,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         writer.write(sTypes.TERM)
 
     progressBar = lib.progressBar(
-        thinBackupSize, f"saving disk {disk.target}", args, count=count
+        thinBackupSize, f"saving disk {disk.target}", args, count, disk.target, diskSize
     )
     compressedSizes: List[Any] = []
     backupSize: int = 0
@@ -220,7 +221,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         lib.remove(args, nbdProc.pidFile)
 
     if not args.stdout:
-        if args.noprogress is True:
+        if disableProgress:
             lib.safeInfo(
                 "Backup of disk [%s] finished, file: [%s]", disk.target, targetFile
             )
