@@ -115,13 +115,28 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
         except NbdConnectionTimeout as e:
             raise RestoreError(e) from e
 
+        progressBar = lib.progressBar(
+            header.totalDataSize(args, stream, restoreDisk),
+            f"restoring disk [{meta['diskName']}]",
+            args,
+            diskName=meta["diskName"],
+            diskSize=connection.nbd.get_size(),
+        )
+
+        failed = False
         for dataFile in restoreDisk:
             try:
-                data.restore(args, stream, dataFile, targetFile, connection)
+                data.restore(
+                    args, stream, dataFile, targetFile, connection, progressBar
+                )
             except UntilCheckpointReached:
                 break
             except RestoreError:
+                failed = True
                 break
+
+        if not failed:
+            progressBar.close()
 
         _backingstore(args, disk)
         if args.adjust_config is True:

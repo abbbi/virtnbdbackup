@@ -148,7 +148,12 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         writer.write(sTypes.TERM)
 
     progressBar = lib.progressBar(
-        thinBackupSize, f"saving disk {disk.target}", args, count, disk.target, diskSize
+        total=thinBackupSize,
+        desc=f"saving disk {disk.target}",
+        args=args,
+        count=count,
+        diskName=disk.target,
+        diskSize=diskSize,
     )
     compressedSizes: List[Any] = []
     backupSize: int = 0

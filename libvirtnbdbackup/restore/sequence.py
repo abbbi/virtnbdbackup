@@ -52,9 +52,22 @@ def restore(args: Namespace, dataFiles: List[str], virtClient: virt.client) -> b
 
     connection = server.start(args, diskName, targetFile, virtClient)
 
-    for disk in dataFiles:
-        sourceFile = os.path.join(args.input, disk)
-        result = data.restore(args, stream, sourceFile, targetFile, connection)
+    sourceFiles = [os.path.join(args.input, disk) for disk in dataFiles]
+    progressBar = lib.progressBar(
+        header.totalDataSize(args, stream, sourceFiles),
+        f"restoring disk [{diskName}]",
+        args,
+        count=0,
+        diskName=diskName,
+        diskSize=connection.nbd.get_size(),
+    )
+
+    for sourceFile in sourceFiles:
+        result = data.restore(
+            args, stream, sourceFile, targetFile, connection, progressBar
+        )
+
+    progressBar.close()
 
     connection.disconnect()
 

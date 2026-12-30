@@ -59,7 +59,8 @@ _jsonOutput = False
 
 
 def setJsonOutput(enabled: bool) -> None:
-    global _jsonOutput
+    """Enable or disable JSON progress output"""
+    global _jsonOutput  # pylint: disable=global-statement
     _jsonOutput = enabled
 
 
@@ -88,38 +89,40 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(data)
 
 
-class JsonProgress:
+class JsonProgress:  # pylint: disable=too-many-instance-attributes
     """Format disk progress stats as JSON object per line"""
+
+    logInterval: float = 5.0
 
     def __init__(
         self,
-        total=0,
-        desc=None,
-        diskName="",
-        diskSize=None,
-        logInterval=5.0,
-        disabled=False,
-        **kwargs,
+        total: int = 0,
+        desc: Optional[str] = None,
+        diskName: str = "",
+        diskSize: Optional[int] = None,
+        disabled: bool = False,
     ):
         self.total = total  # Backup bytes
         self.desc = desc
         self.diskName = diskName
         self.diskSize = diskSize
-        self.logInterval = logInterval
         self.disabled = disabled
 
         self._closed = False
-        self.n = 0
-        self._lastN = 0
+        self.n: float = 0
+        self._lastN: float = 0
         self._start = time.monotonic()
         self._lastPrinted = self._start
 
         self._emit("start")
 
-    def set_description(self, desc=None, refresh=True):
+    def set_description(self, desc: Optional[str] = None, refresh: bool = True) -> None:
+        """Set description, signature matches tqdm"""
+        del refresh
         self.desc = desc
 
-    def update(self, n: float = 0):
+    def update(self, n: float = 0) -> None:
+        """Add processed bytes, emit progress if interval elapsed"""
         self.n += n
         if self.disabled:
             return
@@ -130,12 +133,13 @@ class JsonProgress:
             self._lastPrinted = now
             self._lastN = self.n
 
-    def close(self):
+    def close(self) -> None:
+        """Emit end event once"""
         if not self._closed:
             self._closed = True
             self._emit("end")
 
-    def _emit(self, event_type: str = "progress"):
+    def _emit(self, event_type: str = "progress") -> None:
         if self.disabled:
             return
 
@@ -436,8 +440,14 @@ def remove(args: Namespace, file: str) -> None:
         log.warning("Remote remove failed: [%s]: [%s]", file, e)
 
 
-def progressBar(
-    total: int, desc: str, args: Namespace, count: int = 0, diskName="", diskSize=None
+def progressBar(  # pylint: disable=too-many-arguments
+    total: int,
+    desc: str,
+    args: Namespace,
+    count: int = 0,
+    *,
+    diskName: str = "",
+    diskSize: Optional[int] = None,
 ) -> Union[tqdm, "JsonProgress"]:
     """Return a progress reporter: JsonProgress in JSON mode, otherwise a tqdm bar."""
     disabled = bool(getattr(args, "noprogress", False))
