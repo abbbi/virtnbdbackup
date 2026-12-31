@@ -27,6 +27,7 @@ from libvirtnbdbackup import __version__
 from libvirtnbdbackup import sighandle
 from libvirtnbdbackup.map import ranges
 from libvirtnbdbackup.map import requirements
+from libvirtnbdbackup.map import sequence
 from libvirtnbdbackup.qemu import util as qemu
 from libvirtnbdbackup.qemu.exceptions import ProcessError, QemuHelperError
 from libvirtnbdbackup.exceptions import RestoreError
@@ -51,12 +52,24 @@ def main() -> None:
             "\t%(prog)s -f /backup/sda.full.data -d /dev/nbd2\n"
             "   # Map sequence of full and incremental to device /dev/nbd2:\n"
             "\t%(prog)s -f /backup/sda.full.data,/backup/sda.inc.1.data -d /dev/nbd2\n"
+            "   # Map full backup and all following incrementals automatically:\n"
+            "\t%(prog)s -f /backup/sda.full.data -a\n"
         ),
         formatter_class=argparse.RawTextHelpFormatter,
     )
     opt = parser.add_argument_group("General options")
     opt.add_argument(
         "-f", "--file", required=True, type=str, help="List of Backup files to map"
+    )
+    opt.add_argument(
+        "-a",
+        "--auto",
+        required=False,
+        action="store_true",
+        help=(
+            "Detect incremental and differential backups for the full\n"
+            "backup passed via --file and map the complete sequence. (default: %(default)s)"
+        ),
     )
     opt.add_argument(
         "-b",
@@ -138,14 +151,25 @@ def main() -> None:
     requirements.device(args)
     dataFiles = args.file.split(",")
 
+    stream = streamer.SparseStream(types)
+    sTypes = types.SparseStreamTypes()
+
+    if args.auto:
+        if len(dataFiles) > 1:
+            logging.error("Option --auto expects a single full or copy backup file")
+            sys.exit(1)
+        try:
+            dataFiles = sequence.detect(stream, dataFiles[0])
+        except RestoreError as e:
+            logging.error(e)
+            sys.exit(1)
+        logging.info("Mapping sequence: %s", dataFiles)
+
     if len(dataFiles) > 1 and not "full.data" in dataFiles[0]:
         logging.error("Sequence must start with a full backup")
 
     if counter.count.errors > 0:
         sys.exit(1)
-
-    stream = streamer.SparseStream(types)
-    sTypes = types.SparseStreamTypes()
 
     # pylint: disable=consider-using-with
     blockMap = tempfile.NamedTemporaryFile(delete=False, prefix="block.", suffix=".map")

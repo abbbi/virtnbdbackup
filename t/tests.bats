@@ -849,6 +849,32 @@ toOut() {
     kill -2 $PID
 }
 
+@test "Map: Map full backup with automatically detected incrementals, mount filesystem" {
+    [ -f /.dockerenv ] && skip "won't work inside docker image"
+    [ -z $MAPTEST ] && skip "skipping"
+    [ ! -z $GITHUB_JOB ] && skip "on github ci"
+    modprobe nbd max_partitions=1 || true
+    ../virtnbdmap -f ${TMPDIR}/inctest/sda.full.data -a -L ${TMPDIR}/map-auto.log 3>- &
+    PID=$!
+    sleep 10
+    echo $PID >&3
+    run grep -E "Detected \[[1-9][0-9]*\] incremental or differential backups" ${TMPDIR}/map-auto.log
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+
+    mkdir -p /empty
+    run mount /dev/nbd0p1 /empty
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+
+    run ls -1 /empty/incfile
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+
+    run umount /empty
+    kill -2 $PID
+}
+
 @test "Check for leftover qemu-nbd processes" {
     run pgrep qemu-nbd
     echo "output = ${output}"

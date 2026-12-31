@@ -930,6 +930,18 @@ virtnbdmap -f /backupset/vm1/sda.full.data,/backupset/vm1/sda.inc.virtnbdbackup.
 [..]
 ```
 
+Instead of passing the complete sequence, the `-a` (`--auto`) option detects
+all incremental and differential backups for the disk of the given full backup
+within the same directory and maps them in the order they were taken (based on
+the backup date stored in each data file). As a differential backup only
+contains the changes since the last checkpoint, it is superseded by the next
+incremental or a newer differential backup: only the latest differential backup
+taken after the last incremental backup is mapped, all others are skipped:
+
+```console
+virtnbdmap -f /backupset/vm1/sda.full.data -a
+```
+
 The backup files will be left untouched as nbdkits copy on write filter is
 used to store changes written to the block device.
 
