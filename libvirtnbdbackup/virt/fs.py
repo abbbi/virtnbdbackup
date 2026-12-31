@@ -16,12 +16,44 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import logging
+from typing import Any, Dict, List, Optional
 import libvirt
 
 log = logging.getLogger("fs")
 
 
-def freeze(domObj: libvirt.virDomain, mountpoints: None) -> bool:
+def _filesystems(guestInfo: Dict[str, Any]) -> Optional[List[str]]:
+    """Get list of filesystems from the guest information collected
+    via qemu guest agent before the backup has been started"""
+    if "fs.count" not in guestInfo:
+        return None
+
+    filesystems = []
+    for i in range(0, guestInfo["fs.count"]):
+        mountpoint = guestInfo.get(f"fs.{i}.mountpoint", "?")
+        fstype = guestInfo.get(f"fs.{i}.fstype", "?")
+        filesystems.append(f"{mountpoint} ({fstype})")
+    return filesystems
+
+
+def _check(frozen: int, filesystems: Optional[List[str]]) -> None:
+    """Warn if not all filesystems have been frozen. The guest agent
+    only reports the amount of frozen filesystems, not which ones:
+    filesystems not supporting freeze (such as vfat) are skipped."""
+    if filesystems is None or frozen == len(filesystems):
+        return
+    log.warning(
+        "Freezed [%s] of [%s] filesystems, data on filesystems "
+        "not frozen may be inconsistent.",
+        frozen,
+        len(filesystems),
+    )
+    log.warning("Filesystems expected to be frozen: [%s]", ", ".join(filesystems))
+
+
+def freeze(
+    domObj: libvirt.virDomain, mountpoints: Optional[str], guestInfo: Dict[str, Any]
+) -> bool:
     """Attempt to freeze domain filesystems using qemu guest agent"""
     state, _ = domObj.state()
     if state == libvirt.VIR_DOMAIN_PAUSED:
@@ -31,10 +63,14 @@ def freeze(domObj: libvirt.virDomain, mountpoints: None) -> bool:
     log.debug("Attempting to freeze filesystems.")
     try:
         if mountpoints is not None:
-            frozen = domObj.fsFreeze(mountpoints.split(","))
+            mountpointList = mountpoints.split(",")
+            frozen = domObj.fsFreeze(mountpointList)
+            log.info("Freezed [%s] filesystems.", frozen)
+            _check(frozen, mountpointList)
         else:
             frozen = domObj.fsFreeze()
-        log.info("Freezed [%s] filesystems.", frozen)
+            log.info("Freezed [%s] filesystems.", frozen)
+            _check(frozen, _filesystems(guestInfo))
         return True
     except libvirt.libvirtError as errmsg:
         log.warning(errmsg)

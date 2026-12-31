@@ -490,7 +490,7 @@ class client:
             checkpointXml = self._createCheckpointXml(
                 diskList, args.cpt.parent, args.cpt.name
             )
-        freezed = fs.freeze(domObj, args.freeze_mountpoint)
+        freezed = fs.freeze(domObj, args.freeze_mountpoint, args.guestInfo)
         try:
             log.debug("Starting backup job via libvirt API.")
             domObj.backupBegin(backupXml, checkpointXml, flags)

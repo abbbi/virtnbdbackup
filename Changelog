@@ -4,6 +4,9 @@ Version 2.58
  chain without having to specify all files via -f option.
  * virtnbdmap: add --until option: apply changes up to specified checkpoint or
  data file.
+ * virtnbdbackup: if an agent is available use the list of filesystems
+ returned by the agent to check if all filesystems have been freezed. Report
+ warning if not.
 
 Version 2.57
 ---------
