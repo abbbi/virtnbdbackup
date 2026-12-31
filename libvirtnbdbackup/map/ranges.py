@@ -167,10 +167,10 @@ def get(
         dataRanges.extend(Range)
 
         if args.verbose is True:
-            logging.info(json.dumps(dataRanges, indent=4))
+            logging.info(json.dumps(Range, indent=4))
         else:
             logging.info(
-                "Parsed [%s] block offsets from file [%s]", len(dataRanges), dFile
+                "Parsed [%s] block offsets from file [%s]", len(Range), dFile
             )
         reader.close()
 
