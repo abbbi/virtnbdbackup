@@ -56,6 +56,8 @@ def main() -> None:
             "\t%(prog)s -f /backup/sda.full.data,/backup/sda.inc.1.data -d /dev/nbd2\n"
             "   # Map full backup and all following incrementals automatically:\n"
             "\t%(prog)s -f /backup/sda.full.data -a\n"
+            "   # Map sequence up to a specific incremental backup:\n"
+            "\t%(prog)s -f /backup/sda.full.data -a --until virtnbdbackup.2\n"
         ),
         formatter_class=argparse.RawTextHelpFormatter,
     )
@@ -71,6 +73,17 @@ def main() -> None:
         help=(
             "Detect incremental and differential backups for the full\n"
             "backup passed via --file and map the complete sequence. (default: %(default)s)"
+        ),
+    )
+    opt.add_argument(
+        "-u",
+        "--until",
+        required=False,
+        type=str,
+        default=None,
+        help=(
+            "Map sequence only up to and including the specified data file\n"
+            "(sda.inc.virtnbdbackup.2.data) or checkpoint (virtnbdbackup.2)."
         ),
     )
     opt.add_argument(
@@ -162,11 +175,17 @@ def main() -> None:
             sys.exit(1)
         try:
             inputSource = createInputSource("directory")
-            dataFiles = sequence.detect(stream, inputSource, dataFiles[0])
+            dataFiles = sequence.detect(stream, inputSource, dataFiles[0], args.until)
         except (RestoreError, OutputException) as e:
             logging.error(e)
             sys.exit(1)
         logging.info("Mapping sequence: %s", dataFiles)
+    elif args.until is not None:
+        try:
+            dataFiles = sequence.cut(dataFiles, args.until)
+        except RestoreError as e:
+            logging.error(e)
+            sys.exit(1)
 
     if len(dataFiles) > 1 and not "full.data" in dataFiles[0]:
         logging.error("Sequence must start with a full backup")

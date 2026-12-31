@@ -875,6 +875,27 @@ toOut() {
     kill -2 $PID
 }
 
+@test "Map: Map automatically detected sequence until checkpoint" {
+    [ -f /.dockerenv ] && skip "won't work inside docker image"
+    [ -z $MAPTEST ] && skip "skipping"
+    [ ! -z $GITHUB_JOB ] && skip "on github ci"
+    modprobe nbd max_partitions=1 || true
+    ../virtnbdmap -f ${TMPDIR}/inctest/sda.full.data -a --until virtnbdbackup.1 -L ${TMPDIR}/map-until.log 3>- &
+    PID=$!
+    sleep 10
+    echo $PID >&3
+    run grep "Stopping sequence at .*sda.inc.virtnbdbackup.1.data" ${TMPDIR}/map-until.log
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    run grep "sda.inc.virtnbdbackup.2.data" ${TMPDIR}/map-until.log
+    [ "$status" -eq 1 ]
+
+    run fdisk -l /dev/nbd0
+    echo "output = ${output}"
+    [[ "${output}" =~  "nbd0p1" ]]
+    kill -2 $PID
+}
+
 @test "Check for leftover qemu-nbd processes" {
     run pgrep qemu-nbd
     echo "output = ${output}"

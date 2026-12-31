@@ -942,6 +942,18 @@ taken after the last incremental backup is mapped, all others are skipped:
 virtnbdmap -f /backupset/vm1/sda.full.data -a
 ```
 
+To map the state of a specific point in time, use the `--until` option to stop
+the sequence after the given data file or checkpoint. It works both with `-a`
+and with an explicit list of files passed via `-f`:
+
+```console
+virtnbdmap -f /backupset/vm1/sda.full.data -a --until sda.inc.virtnbdbackup.2.data
+virtnbdmap -f /backupset/vm1/sda.full.data -a --until virtnbdbackup.2
+```
+
+As differential backups do not create a checkpoint, they can only be selected
+by file name (for example `--until sda.diff.1798716534.data`).
+
 The backup files will be left untouched as nbdkits copy on write filter is
 used to store changes written to the block device.
 

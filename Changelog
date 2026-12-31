@@ -2,6 +2,8 @@ Version 2.58
 ---------
  * virtndbmap: add -a option: automatically map a complete full/inc/diff
  chain without having to specify all files via -f option.
+ * virtnbdmap: add --until option: apply changes up to specified checkpoint or
+ data file.
 
 Version 2.57
 ---------

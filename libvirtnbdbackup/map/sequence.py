@@ -24,13 +24,40 @@ from libvirtnbdbackup.sparsestream import streamer
 from libvirtnbdbackup.exceptions import RestoreError
 
 
+def _matches(dataFile: str, until: str) -> bool:
+    """Check if data file is the one specified via --until: either
+    by its file name or, for incremental backups, by its checkpoint
+    name. The checkpoint name from the stream header is not used:
+    differential backups store the name of the next checkpoint."""
+    name = os.path.basename(dataFile)
+    if until.endswith(".data"):
+        return name == os.path.basename(until)
+    return name.endswith(f".inc.{until}.data")
+
+
+def cut(dataFiles: List[str], until: Optional[str]) -> List[str]:
+    """Return sequence of data files up to and including the
+    file specified via --until"""
+    if until is None:
+        return dataFiles
+    for idx, dataFile in enumerate(dataFiles):
+        if _matches(dataFile, until):
+            logging.info("Stopping sequence at [%s]", dataFile)
+            return dataFiles[: idx + 1]
+    raise RestoreError(f"Unable to find [{until}] in backup sequence")
+
+
 def detect(
-    stream: streamer.SparseStream, inputSource: OutputTarget, fullFile: str
+    stream: streamer.SparseStream,
+    inputSource: OutputTarget,
+    fullFile: str,
+    until: Optional[str] = None,
 ) -> List[str]:
     """Build the sequence of data files for the disk of the
     given full or copy backup: the base file followed by all
     incremental and differential backups found next to it,
-    ordered by the backup date stored in their header.
+    ordered by the backup date stored in their header, up to
+    the file specified via until.
 
     A differential backup contains all changes since the last
     checkpoint and does not create one itself: the next incremental
@@ -45,22 +72,27 @@ def detect(
 
     targetDir = os.path.dirname(os.path.abspath(fullFile))
     disk = meta["diskName"]
-    candidates = []
-    # list() returns files sorted by modification time, which the
-    # stable sort below keeps for backups with the same date
+    backupDates = {}
     for dataFile in inputSource.list(targetDir, f"{disk}.*.data"):
         level = os.path.basename(dataFile)[len(disk) + 1 :].split(".")[0]
         if level not in ("inc", "diff"):
             continue
-        date = header.get(dataFile, stream, inputSource).get("date", "")
-        candidates.append((date, level, dataFile))
-    candidates.sort(key=lambda c: c[0])
+        meta = header.get(dataFile, stream, inputSource)
+        backupDates[dataFile] = meta.get("date", "")
+
+    # list() returns the files ordered by modification time, sorting
+    # is stable: backups with the same date keep that order.
+    backups = sorted(backupDates, key=lambda dataFile: backupDates[dataFile])
+
+    # Apply --until before superseded differential backups are
+    # skipped, so it can also stop at a differential backup.
+    backups = cut([fullFile] + backups, until)
 
     sequence: List[str] = []
     skipped: List[str] = []
     pendingDiff: Optional[str] = None
-    for _, level, dataFile in candidates:
-        if level == "diff":
+    for dataFile in backups:
+        if ".diff." in os.path.basename(dataFile):
             if pendingDiff is not None:
                 skipped.append(pendingDiff)
             pendingDiff = dataFile
@@ -74,9 +106,9 @@ def detect(
 
     logging.info(
         "Detected [%s] incremental or differential backups for disk [%s]",
-        len(sequence),
+        len(sequence) - 1,
         disk,
     )
     for dataFile in skipped:
         logging.info("Skipping superseded differential backup: [%s]", dataFile)
-    return [fullFile] + sequence
+    return sequence
