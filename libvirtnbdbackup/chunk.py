@@ -110,6 +110,6 @@ def read(
             nbdCon.nbd.pwrite(data, blockOffset)
             wSize += len(data)
 
-        pbar.update(blocklen)
+        pbar.update(len(data))
 
     return wSize
