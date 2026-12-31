@@ -31,6 +31,8 @@ from libvirtnbdbackup.map import sequence
 from libvirtnbdbackup.qemu import util as qemu
 from libvirtnbdbackup.qemu.exceptions import ProcessError, QemuHelperError
 from libvirtnbdbackup.exceptions import RestoreError
+from libvirtnbdbackup.output.exceptions import OutputException
+from libvirtnbdbackup.output.target import create_input as createInputSource
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.logcount import logCount
 from libvirtnbdbackup.sparsestream import streamer
@@ -159,8 +161,9 @@ def main() -> None:
             logging.error("Option --auto expects a single full or copy backup file")
             sys.exit(1)
         try:
-            dataFiles = sequence.detect(stream, dataFiles[0])
-        except RestoreError as e:
+            inputSource = createInputSource("directory")
+            dataFiles = sequence.detect(stream, inputSource, dataFiles[0])
+        except (RestoreError, OutputException) as e:
             logging.error(e)
             sys.exit(1)
         logging.info("Mapping sequence: %s", dataFiles)
