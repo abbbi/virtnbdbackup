@@ -634,6 +634,30 @@ toOut() {
     echo "output = ${output}"
     [ "$status" -eq 0 ]
 }
+@test "Restore: option --start without -D must fail" {
+    rm -rf ${TMPDIR}/RESTORESTART/
+    run ../virtnbdrestore --start -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORESTART/
+    echo "output = ${output}"
+    [ "$status" -ne 0 ]
+    [[ "${output}" =~ "--start requires option -D" ]]
+    [ ! -e ${TMPDIR}/RESTORESTART/ ]
+}
+@test "Restore: restore vm, register and start VM" {
+    [ -z $INCTEST ] && skip "skipping"
+    rm -rf ${TMPDIR}/RESTORESTART/
+    run ../virtnbdrestore -D --start --name restorestart -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORESTART/
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" =~ "Started domain [restorestart]" ]]
+    run virsh domstate restorestart
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" =~ "running" ]]
+    run virsh destroy restorestart
+    run virsh undefine restorestart --keep-nvram
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+}
 
 
 # differential backup

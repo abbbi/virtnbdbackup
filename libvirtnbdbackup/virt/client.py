@@ -227,6 +227,17 @@ class client:
         )
 
     @staticmethod
+    def startRestoredDomain(domObj: libvirt.virDomain) -> bool:
+        """Start virtual machine after restore"""
+        try:
+            domObj.create()
+            log.info("Started domain [%s]", domObj.name())
+            return True
+        except libvirt.libvirtError as errmsg:
+            log.error("Failed to start domain [%s]: [%s]", domObj.name(), errmsg)
+            return False
+
+    @staticmethod
     def domainAutoStart(domObj: libvirt.virDomain) -> None:
         """Mark virtual machine for autostart"""
         try:

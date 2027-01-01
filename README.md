@@ -845,7 +845,8 @@ restore accordingly, the following changes are done:
 > copied to `/var/lib/libvirt/swtpm/<uuid>/tpm2/` after defining it.
 
 A restored virtual machine can then be defined and started right from the
-restored directory (or use option `-D` to define automatically):
+restored directory (or use option `-D` to define automatically, add `--start`
+to also start it after it has been defined):
 
 ```console
 virtnbdrestore -c -i /tmp/backupset/vm1 -o /tmp/restore
