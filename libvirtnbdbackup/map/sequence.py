@@ -24,6 +24,29 @@ from libvirtnbdbackup.sparsestream import streamer
 from libvirtnbdbackup.exceptions import RestoreError
 
 
+def findBase(
+    inputSource: OutputTarget, backupDir: str, disk: Optional[str] = None
+) -> str:
+    """Find the full or copy backup in a backup directory. If the
+    directory contains backups of multiple disks, the disk to map
+    must be specified."""
+    pattern = "*.data" if disk is None else f"{disk}.*.data"
+    baseFiles = [
+        f
+        for f in inputSource.list(backupDir, pattern)
+        if f.endswith((".full.data", ".copy.data"))
+    ]
+    if not baseFiles:
+        raise RestoreError(f"No full or copy backup found: [{backupDir}/{pattern}]")
+    if len(baseFiles) > 1:
+        disks = ", ".join(os.path.basename(f).split(".")[0] for f in baseFiles)
+        raise RestoreError(
+            f"Backup directory contains multiple disks: [{disks}],"
+            " select disk using --disk"
+        )
+    return baseFiles[0]
+
+
 def _matches(dataFile: str, until: str) -> bool:
     """Check if data file is the one specified via --until: either
     by its file name or, for incremental backups, by its checkpoint

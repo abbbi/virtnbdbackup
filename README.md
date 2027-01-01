@@ -942,6 +942,15 @@ taken after the last incremental backup is mapped, all others are skipped:
 virtnbdmap -f /backupset/vm1/sda.full.data -a
 ```
 
+With `-a` you can also pass the backup directory: the full or copy backup is
+then detected automatically. If the directory contains backups of multiple
+disks, select the disk to map using `--disk`:
+
+```console
+virtnbdmap -f /backupset/vm1/ -a
+virtnbdmap -f /backupset/vm1/ -a --disk sdb
+```
+
 To map the state of a specific point in time, use the `--until` option to stop
 the sequence after the given data file or checkpoint. It works both with `-a`
 and with an explicit list of files passed via `-f`:

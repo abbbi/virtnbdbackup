@@ -880,7 +880,7 @@ toOut() {
     [ -z $MAPTEST ] && skip "skipping"
     [ ! -z $GITHUB_JOB ] && skip "on github ci"
     modprobe nbd max_partitions=1 || true
-    ../virtnbdmap -f ${TMPDIR}/inctest/sda.full.data -a --until virtnbdbackup.1 -L ${TMPDIR}/map-until.log 3>- &
+    ../virtnbdmap -f ${TMPDIR}/inctest/ -a --until virtnbdbackup.1 -L ${TMPDIR}/map-until.log 3>- &
     PID=$!
     sleep 10
     echo $PID >&3

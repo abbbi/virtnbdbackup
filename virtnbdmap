@@ -15,6 +15,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+import os
 import sys
 import tempfile
 import signal
@@ -56,6 +57,8 @@ def main() -> None:
             "\t%(prog)s -f /backup/sda.full.data,/backup/sda.inc.1.data -d /dev/nbd2\n"
             "   # Map full backup and all following incrementals automatically:\n"
             "\t%(prog)s -f /backup/sda.full.data -a\n"
+            "   # Find full backup of disk sda and its incrementals automatically:\n"
+            "\t%(prog)s -f /backup/ -a --disk sda\n"
             "   # Map sequence up to a specific incremental backup:\n"
             "\t%(prog)s -f /backup/sda.full.data -a --until virtnbdbackup.2\n"
         ),
@@ -63,7 +66,11 @@ def main() -> None:
     )
     opt = parser.add_argument_group("General options")
     opt.add_argument(
-        "-f", "--file", required=True, type=str, help="List of Backup files to map"
+        "-f",
+        "--file",
+        required=True,
+        type=str,
+        help="List of Backup files to map, or backup directory if used with --auto",
     )
     opt.add_argument(
         "-a",
@@ -72,7 +79,19 @@ def main() -> None:
         action="store_true",
         help=(
             "Detect incremental and differential backups for the full\n"
-            "backup passed via --file and map the complete sequence. (default: %(default)s)"
+            "backup passed via --file and map the complete sequence.\n"
+            "If a directory is passed, the full backup is detected too.\n"
+            "(default: %(default)s)"
+        ),
+    )
+    opt.add_argument(
+        "--disk",
+        required=False,
+        type=str,
+        default=None,
+        help=(
+            "Disk to map if backup directory passed via --file\n"
+            "contains multiple disks. (default: %(default)s)"
         ),
     )
     opt.add_argument(
@@ -169,13 +188,20 @@ def main() -> None:
     stream = streamer.SparseStream(types)
     sTypes = types.SparseStreamTypes()
 
+    if args.disk is not None and not (args.auto and os.path.isdir(dataFiles[0])):
+        logging.error("Option --disk requires --auto with a backup directory")
+        sys.exit(1)
+
     if args.auto:
         if len(dataFiles) > 1:
-            logging.error("Option --auto expects a single full or copy backup file")
+            logging.error("Option --auto expects a single backup file or directory")
             sys.exit(1)
         try:
             inputSource = createInputSource("directory")
-            dataFiles = sequence.detect(stream, inputSource, dataFiles[0], args.until)
+            baseFile = dataFiles[0]
+            if os.path.isdir(baseFile):
+                baseFile = sequence.findBase(inputSource, baseFile, args.disk)
+            dataFiles = sequence.detect(stream, inputSource, baseFile, args.until)
         except (RestoreError, OutputException) as e:
             logging.error(e)
             sys.exit(1)
