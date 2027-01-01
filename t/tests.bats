@@ -594,10 +594,36 @@ toOut() {
     [ "$status" -eq 0 ]
     run virsh start $VM
 }
-@test "Restore: restore data using compression option" {
+@test "Restore: compression option must be refused if incremental backups would be applied" {
     [ -z $INCTEST ] && skip "skipping"
     rm -rf ${TMPDIR}/RESTORECOMPRESSED
     run ../virtnbdrestore --compress -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORECOMPRESSED/
+    echo "output = ${output}"
+    [ "$status" -eq 1 ]
+    [[ "${output}" =~ "Option --compress can only be used to restore a single full or copy backup" ]]
+    FILENAME=$(basename ${VM_IMAGE})
+    [ ! -e ${TMPDIR}/RESTORECOMPRESSED/${FILENAME} ]
+}
+@test "Restore: compression option must be refused with sequence of multiple files" {
+    [ -z $INCTEST ] && skip "skipping"
+    rm -rf ${TMPDIR}/SEQUENCECOMPRESSED
+    run ../virtnbdrestore --compress -i ${TMPDIR}/inctest/ --sequence sda.full.data,sda.inc.virtnbdbackup.1.data -o ${TMPDIR}/SEQUENCECOMPRESSED
+    echo "output = ${output}"
+    [ "$status" -eq 1 ]
+    [[ "${output}" =~ "Option --compress can only be used to restore a single full or copy backup" ]]
+    [ ! -e ${TMPDIR}/SEQUENCECOMPRESSED/sda ]
+}
+@test "Restore: restore full backup using compression option and compare with uncompressed restore" {
+    [ -z $INCTEST ] && skip "skipping"
+    rm -rf ${TMPDIR}/RESTORECOMPRESSED ${TMPDIR}/RESTOREFULL
+    run ../virtnbdrestore --compress --until virtnbdbackup.0 -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORECOMPRESSED/
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    run ../virtnbdrestore --until virtnbdbackup.0 -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTOREFULL/
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    FILENAME=$(basename ${VM_IMAGE})
+    run qemu-img compare ${TMPDIR}/RESTORECOMPRESSED/${FILENAME} ${TMPDIR}/RESTOREFULL/${FILENAME}
     echo "output = ${output}"
     [ "$status" -eq 0 ]
 }

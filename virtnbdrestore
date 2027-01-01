@@ -207,7 +207,10 @@ def main() -> None:
         "--compress",
         default=False,
         action="store_true",
-        help="Use compression driver during restore. (default: %(default)s)",
+        help=(
+            "Use compression driver during restore, only for restoring a single"
+            " full or copy backup. (default: %(default)s)"
+        ),
     )
     opt.add_argument(
         "--relocate-data-file",
