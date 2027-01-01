@@ -17,7 +17,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 import logging
 import pprint
+from typing import Union
 from argparse import Namespace
+from tqdm import tqdm
 from libvirtnbdbackup import chunk
 from libvirtnbdbackup import lz4
 from libvirtnbdbackup import nbdcli
@@ -29,16 +31,17 @@ from libvirtnbdbackup.exceptions import RestoreError
 from libvirtnbdbackup.exceptions import UntilCheckpointReached
 
 
-def restore(
+def restore(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     args: Namespace,
     stream: streamer.SparseStream,
     disk: str,
     targetFile: str,
     connection: nbdcli.client,
+    pbar: Union[tqdm, lib.JsonProgress],
 ) -> bool:
     """Restore the data stream to the target file"""
     diskState = False
-    diskState = _write(args, stream, disk, targetFile, connection)
+    diskState = _write(args, stream, disk, targetFile, connection, pbar)
     # no data has been processed
     if diskState is None:
         diskState = True
@@ -46,12 +49,13 @@ def restore(
     return diskState
 
 
-def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements
+def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements,too-many-arguments,too-many-positional-arguments
     args: Namespace,
     stream: streamer.SparseStream,
     dataFile: str,
     targetFile: str,
     connection: nbdcli.client,
+    pbar: Union[tqdm, lib.JsonProgress],
 ) -> bool:
     """Restore data for disk"""
     sTypes = types.SparseStreamTypes()
@@ -90,9 +94,6 @@ def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statem
     pprint.pprint(meta)
     assert reader.read(len(sTypes.TERM)) == sTypes.TERM
 
-    progressBar = lib.progressBar(
-        meta["dataSize"], f"restoring disk [{meta['diskName']}]", args
-    )
     dataSize: int = 0
     dataBlockCnt: int = 0
     while True:
@@ -126,7 +127,7 @@ def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statem
                         length,
                         connection,
                         lib.isCompressed(meta),
-                        progressBar,
+                        pbar,
                     )
                 except Exception as e:
                     logging.exception(e)
@@ -142,13 +143,11 @@ def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statem
                 except Exception as e:
                     logging.exception(e)
                     raise RestoreError from e
-                progressBar.update(written)
-
+                pbar.update(written)
             assert reader.read(len(sTypes.TERM)) == sTypes.TERM
             dataSize += originalSize
             dataBlockCnt += 1
         elif kind == sTypes.STOP:
-            progressBar.close()
             if dataSize != meta["dataSize"]:
                 logging.error(
                     "Restored data size does not match [%s] != [%s]",

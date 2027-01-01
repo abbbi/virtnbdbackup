@@ -15,7 +15,8 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from typing import Dict
+from typing import Dict, List
+from argparse import Namespace
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.output.target import OutputTarget
 from libvirtnbdbackup.sparsestream import streamer
@@ -38,3 +39,22 @@ def get(
         raise RestoreError(
             f"Reading data file [{diskFile}] failed: [{errmsg}]"
         ) from errmsg
+
+
+def totalDataSize(
+    args: Namespace, stream: streamer.SparseStream, dataFiles: List[str]
+) -> int:
+    """Sum the data size of all files applied during restore"""
+    total = 0
+    for dataFile in dataFiles:
+        try:
+            meta = get(dataFile, stream, args.inputSource)
+            total += int(meta["dataSize"])
+            checkpoint = meta["checkpointName"]
+        except (TypeError, KeyError, ValueError) as errmsg:
+            raise RestoreError(
+                f"Invalid metadata in [{dataFile}]: [{errmsg}]"
+            ) from errmsg
+        if checkpoint == args.until:
+            break
+    return total

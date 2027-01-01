@@ -24,7 +24,7 @@ import logging.handlers
 import signal
 import shutil
 import pprint
-from time import time
+import time
 from threading import current_thread
 from argparse import ArgumentParser, Namespace
 from typing import Optional, List, Any, Union, Dict
@@ -55,13 +55,28 @@ logFormatColored = (
 logDateFormat = "[%Y-%m-%d %H:%M:%S]"
 defaultCheckpointName = "virtnbdbackup"
 
+_jsonOutput = False
+
+
+def setJsonOutput(enabled: bool) -> None:
+    """Enable or disable JSON progress output"""
+    global _jsonOutput  # pylint: disable=global-statement
+    _jsonOutput = enabled
+
 
 class JsonFormatter(logging.Formatter):
     """Format log records as one JSON object per line"""
 
     def format(self, record: logging.LogRecord) -> str:
+        progress = getattr(record, "progress", None)
+        if progress is not None:
+            return json.dumps(
+                {"time": self.formatTime(record, logDateFormat), **progress}
+            )
+
         data = {
             "time": self.formatTime(record, logDateFormat),
+            "event": "log",
             "level": record.levelname,
             "name": record.name,
             "module": record.module,
@@ -72,6 +87,91 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info:
             data["exception"] = self.formatException(record.exc_info)
         return json.dumps(data)
+
+
+class JsonProgress:  # pylint: disable=too-many-instance-attributes
+    """Format disk progress stats as JSON object per line"""
+
+    logInterval: float = 5.0
+
+    def __init__(
+        self,
+        total: int = 0,
+        desc: Optional[str] = None,
+        diskName: str = "",
+        diskSize: Optional[int] = None,
+        disabled: bool = False,
+    ):
+        self.total = total  # Backup bytes
+        self.desc = desc
+        self.diskName = diskName
+        self.diskSize = diskSize
+        self.disabled = disabled
+
+        self._closed = False
+        self.n: float = 0
+        self._lastN: float = 0
+        self._start = time.monotonic()
+        self._lastPrinted = self._start
+
+        self._emit("start")
+
+    def set_description(self, desc: Optional[str] = None, refresh: bool = True) -> None:
+        """Set description, signature matches tqdm"""
+        del refresh
+        self.desc = desc
+
+    def update(self, n: float = 0) -> None:
+        """Add processed bytes, emit progress if interval elapsed"""
+        self.n += n
+        if self.disabled:
+            return
+
+        now = time.monotonic()
+        if now - self._lastPrinted >= self.logInterval:
+            self._emit()
+            self._lastPrinted = now
+            self._lastN = self.n
+
+    def close(self) -> None:
+        """Emit end event once"""
+        if not self._closed:
+            self._closed = True
+            self._emit("end")
+
+    def _emit(self, event_type: str = "progress") -> None:
+        if self.disabled:
+            return
+
+        now = time.monotonic()
+
+        totalElapsed = now - self._start
+
+        if event_type == "end":
+            elapsed, intervalBytes = totalElapsed, self.n
+        else:
+            elapsed, intervalBytes = now - self._lastPrinted, self.n - self._lastN
+
+        bitrate = intervalBytes * 8 / elapsed if elapsed > 0 else 0.0
+
+        pct = round((self.n / self.total * 100), 2) if self.total else 100.0
+
+        payload = {
+            "event": event_type,
+            "totalBytes": self.total,
+            "deliveredBytes": self.n,
+            "bitsPerSec": round(bitrate, 2),
+            "pct": pct,
+            "elapsedSec": round(totalElapsed, 2),
+        }
+
+        if self.diskSize is not None:
+            payload["diskSize"] = self.diskSize
+
+        if self.diskName:
+            payload["diskName"] = self.diskName
+
+        log.info("progress", extra={"progress": payload})
 
 
 def argparse(parser: ArgumentParser) -> Namespace:
@@ -131,14 +231,24 @@ def getLogFile(fileName: str) -> Optional[logging.FileHandler]:
 
 
 def safeInfo(msg: str, *args: Any, **kwargs: Any) -> None:
-    """Use tqdm redirect to not destroy progress bars"""
+    """Use tqdm redirect to not destroy progress bars
+
+    stacklevel is only set on Python 3.8+, where logging supports it.
+    """
     rootlog = logging.getLogger("")
+
+    if sys.version_info >= (3, 8):
+        kwargs.setdefault("stacklevel", 2)
+
+    if _jsonOutput:
+        rootlog.info(msg, *args, **kwargs)
+        return
+
     try:
         from tqdm.contrib.logging import (  # pylint: disable=import-outside-toplevel
             logging_redirect_tqdm,
         )
 
-        kwargs.setdefault("stacklevel", 2)
     except (ModuleNotFoundError, TypeError):
         rootlog.info(msg, *args, **kwargs)
         return
@@ -162,10 +272,13 @@ def configLogger(
         fileLog,
         counter,
     ]
+    setJsonOutput(jsonLog)
     if fileLog is not None:
         fileLog.setFormatter(
             JsonFormatter() if jsonLog else logging.Formatter(logFormat, logDateFormat)
         )
+        if jsonLog:
+            fileLog.addFilter(lambda record: not hasattr(record, "progress"))
     stderrh = logging.StreamHandler(stream=sys.stderr)
     if jsonLog:
         stderrh.setFormatter(JsonFormatter())
@@ -327,15 +440,34 @@ def remove(args: Namespace, file: str) -> None:
         log.warning("Remote remove failed: [%s]: [%s]", file, e)
 
 
-def progressBar(total: int, desc: str, args: Namespace, count: int = 0) -> tqdm:
-    """Return tqdm object"""
+def progressBar(  # pylint: disable=too-many-arguments
+    total: int,
+    desc: str,
+    args: Namespace,
+    count: int = 0,
+    *,
+    diskName: str = "",
+    diskSize: Optional[int] = None,
+) -> Union[tqdm, "JsonProgress"]:
+    """Return a progress reporter: JsonProgress in JSON mode, otherwise a tqdm bar."""
+    disabled = bool(getattr(args, "noprogress", False))
+
+    if _jsonOutput:
+        return JsonProgress(
+            total=total,
+            desc=desc,
+            diskName=diskName,
+            diskSize=diskSize,
+            disabled=disabled,
+        )
+
     return tqdm(
         total=total,
         desc=desc,
         unit="B",
         unit_scale=True,
         unit_divisor=1024,
-        disable=args.noprogress,
+        disable=disabled,
         position=count,
         leave=False,
     )
@@ -359,9 +491,9 @@ def getIdent(args: Namespace) -> Union[str, int]:
     try:
         ident = args.cpt.name
     except AttributeError:
-        ident = int(time())
+        ident = int(time.time())
     if args.level == "diff":
-        ident = int(time())
+        ident = int(time.time())
     if args.level == "copy":
         ident = "copy"
 

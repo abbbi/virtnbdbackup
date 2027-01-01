@@ -15,6 +15,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+import copy
 import logging
 from argparse import Namespace
 from typing import List, Any, Tuple
@@ -116,9 +117,13 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         lib.humanize(thinBackupSize),
     )
 
-    if args.level in ("inc", "diff") and thinBackupSize == 0:
+    emptyDisk = args.level in ("inc", "diff") and thinBackupSize == 0
+    disableProgress = args.noprogress or (emptyDisk and not args.json)
+    if emptyDisk:
         lib.safeInfo("No dirty blocks found")
-        args.noprogress = True
+
+    progressArgs = copy.copy(args)
+    progressArgs.noprogress = disableProgress
 
     targetFile, targetFilePartial = target.Set(args, disk)
 
@@ -147,7 +152,12 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         writer.write(sTypes.TERM)
 
     progressBar = lib.progressBar(
-        thinBackupSize, f"saving disk {disk.target}", args, count=count
+        total=thinBackupSize,
+        desc=f"saving disk {disk.target}",
+        args=progressArgs,
+        count=count,
+        diskName=disk.target,
+        diskSize=diskSize,
     )
     compressedSizes: List[Any] = []
     backupSize: int = 0
@@ -220,7 +230,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
         lib.remove(args, nbdProc.pidFile)
 
     if not args.stdout:
-        if args.noprogress is True:
+        if disableProgress:
             lib.safeInfo(
                 "Backup of disk [%s] finished, file: [%s]", disk.target, targetFile
             )

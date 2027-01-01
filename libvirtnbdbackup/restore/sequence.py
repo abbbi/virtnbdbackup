@@ -26,7 +26,7 @@ from libvirtnbdbackup.restore import image
 from libvirtnbdbackup.restore import data
 from libvirtnbdbackup.sparsestream import types
 from libvirtnbdbackup.sparsestream import streamer
-from libvirtnbdbackup.exceptions import RestoreError
+from libvirtnbdbackup.exceptions import RestoreError, UntilCheckpointReached
 
 
 def restore(args: Namespace, dataFiles: List[str], virtClient: virt.client) -> bool:
@@ -40,6 +40,9 @@ def restore(args: Namespace, dataFiles: List[str], virtClient: virt.client) -> b
     if not meta:
         return result
 
+    sourceFiles = [os.path.join(args.input, disk) for disk in dataFiles]
+    totalSize = header.totalDataSize(args, stream, sourceFiles)
+
     diskName = meta["diskName"]
     targetFile = os.path.join(args.output, diskName)
     if lib.exists(args, targetFile):
@@ -52,9 +55,25 @@ def restore(args: Namespace, dataFiles: List[str], virtClient: virt.client) -> b
 
     connection = server.start(args, diskName, targetFile, virtClient)
 
-    for disk in dataFiles:
-        sourceFile = os.path.join(args.input, disk)
-        result = data.restore(args, stream, sourceFile, targetFile, connection)
+    progressBar = lib.progressBar(
+        totalSize,
+        f"restoring disk [{diskName}]",
+        args,
+        count=0,
+        diskName=diskName,
+        diskSize=connection.nbd.get_size(),
+    )
+
+    for sourceFile in sourceFiles:
+        try:
+            result = data.restore(
+                args, stream, sourceFile, targetFile, connection, progressBar
+            )
+        except UntilCheckpointReached:
+            result = True
+            break
+
+    progressBar.close()
 
     connection.disconnect()
 
