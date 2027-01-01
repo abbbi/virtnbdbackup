@@ -892,6 +892,17 @@ compression setting.
 > The backup does not keep track which blocks have been compressed in the image
 > originally. The compression algorithm used will be applied to all blocks.
 
+`Note`:
+> The qcow2 compression driver can't overwrite data that has already been
+> written, thus `--compress` can only be used to restore a single full or copy
+> backup. If the restore would apply incremental or differential backups,
+> `virtnbdrestore` refuses to start. Either restore without `--compress` and
+> compress the restored image afterwards:
+>
+> `qemu-img convert -c -O qcow2 restored.qcow2 compressed.qcow2`
+>
+> or restore the full backup only using `--until virtnbdbackup.0`.
+
 # Post restore steps and considerations
 
 If you restore the virtual machine with its original name on the same

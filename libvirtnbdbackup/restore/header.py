@@ -15,7 +15,9 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from typing import Dict
+import os
+from argparse import Namespace
+from typing import Dict, List
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.output.target import OutputTarget
 from libvirtnbdbackup.sparsestream import streamer
@@ -38,3 +40,32 @@ def get(
         raise RestoreError(
             f"Reading data file [{diskFile}] failed: [{errmsg}]"
         ) from errmsg
+
+
+def checkCompress(
+    args: Namespace, stream: streamer.SparseStream, dataFiles: List[str]
+) -> None:
+    """The qcow2 compression driver used by --compress can not write to
+    a cluster that is already allocated, thus applying an incremental or
+    differential backup to the restored full backup fails. Refuse the
+    restore if more than one of the data files to apply contains data."""
+    if args.compress is not True:
+        return
+
+    withData: List[str] = []
+    for dataFile in dataFiles:
+        meta = get(dataFile, stream, args.inputSource)
+        if int(meta["dataSize"]) > 0:
+            withData.append(os.path.basename(dataFile))
+        if args.until is not None and meta["checkpointName"] == args.until:
+            break
+
+    if len(withData) > 1:
+        raise RestoreError(
+            "Option --compress can only be used to restore a single full or copy"
+            f" backup, restore would apply multiple data files: {withData}."
+            " The qcow2 compression driver can't overwrite data written by a"
+            " previous backup. Restore without --compress and compress the image"
+            " afterwards using 'qemu-img convert -c', or use --until to restore"
+            " the full backup only."
+        )
