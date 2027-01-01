@@ -32,6 +32,11 @@ def arguments(args: Namespace) -> None:
     if args.compress is not False and args.type == "raw":
         raise exceptions.BackupException("Compression not supported with raw output.")
 
+    if args.chunkSize <= 0 or args.chunkSize % 65536 != 0:
+        raise exceptions.BackupException(
+            "Chunk size must be a multiple of 65536 bytes (64KiB)."
+        )
+
     if args.stdout is True and args.type == "raw":
         raise exceptions.BackupException("Output type raw not supported to stdout.")
 

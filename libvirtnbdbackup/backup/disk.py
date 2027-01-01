@@ -161,14 +161,22 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
 
             cSizes = None
 
-            if save.length >= connection.maxRequestSize:
+            if save.length >= connection.maxRequestSize or (
+                args.compress is not False and save.length > args.chunkSize
+            ):
                 logging.debug(
                     "Chunked data read from: start %s, length: %s",
                     save.offset,
                     save.length,
                 )
                 size, cSizes = chunk.write(
-                    writer, save, connection, streamType, args.compress, progressBar
+                    writer,
+                    save,
+                    connection,
+                    streamType,
+                    args.compress,
+                    progressBar,
+                    args.chunkSize,
                 )
             else:
                 size = block.write(
