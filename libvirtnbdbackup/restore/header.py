@@ -47,8 +47,14 @@ def totalDataSize(
     """Sum the data size of all files applied during restore"""
     total = 0
     for dataFile in dataFiles:
-        meta = get(dataFile, stream, args.inputSource)
-        total += int(meta["dataSize"])
-        if meta["checkpointName"] == args.until:
+        try:
+            meta = get(dataFile, stream, args.inputSource)
+            total += int(meta["dataSize"])
+            checkpoint = meta["checkpointName"]
+        except (TypeError, KeyError, ValueError) as errmsg:
+            raise RestoreError(
+                f"Invalid metadata in [{dataFile}]: [{errmsg}]"
+            ) from errmsg
+        if checkpoint == args.until:
             break
     return total

@@ -105,6 +105,8 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
 
         meta = header.get(restoreDisk[cptnum], stream, args.inputSource)
 
+        totalSize = header.totalDataSize(args, stream, restoreDisk)
+
         try:
             image.create(args, meta, targetFile, args.sshClient)
         except RestoreError as errmsg:
@@ -116,7 +118,7 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
             raise RestoreError(e) from e
 
         progressBar = lib.progressBar(
-            header.totalDataSize(args, stream, restoreDisk),
+            totalSize,
             f"restoring disk [{meta['diskName']}]",
             args,
             diskName=meta["diskName"],

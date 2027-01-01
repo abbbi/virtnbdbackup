@@ -15,6 +15,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+import copy
 import logging
 from argparse import Namespace
 from typing import List, Any, Tuple
@@ -121,6 +122,9 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
     if emptyDisk:
         lib.safeInfo("No dirty blocks found")
 
+    progressArgs = copy.copy(args)
+    progressArgs.noprogress = disableProgress
+
     targetFile, targetFilePartial = target.Set(args, disk)
 
     # if writing to regular files we want instantiate an new
@@ -150,7 +154,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
     progressBar = lib.progressBar(
         total=thinBackupSize,
         desc=f"saving disk {disk.target}",
-        args=args,
+        args=progressArgs,
         count=count,
         diskName=disk.target,
         diskSize=diskSize,
