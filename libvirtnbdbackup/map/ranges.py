@@ -169,9 +169,7 @@ def get(
         if args.verbose is True:
             logging.info(json.dumps(Range, indent=4))
         else:
-            logging.info(
-                "Parsed [%s] block offsets from file [%s]", len(Range), dFile
-            )
+            logging.info("Parsed [%s] block offsets from file [%s]", len(Range), dFile)
         reader.close()
 
     return dataRanges
