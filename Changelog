@@ -2,6 +2,8 @@ Version 2.59
 ---------
  * virtnbdrestore: add --start option: start VM after restore (in combination
  with -D)
+ * virtnbdrestore: add --network/--network-remove options: adjust network
+ configuration for virtual machine if required.
 
 Version 2.58
 ---------

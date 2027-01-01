@@ -831,6 +831,20 @@ restore accordingly, the following changes are done:
    accordingly.
  * Raw devices are removed from VM config if `--raw` is not specified, as well
    as floppy or cdrom devices (which aren't part of the backup).
+ * MAC addresses of network interfaces are removed.
+
+If the bridges, networks or host devices the virtual machine was attached to
+do not exist on the restore target, interfaces can be remapped (`--network`)
+or removed (`--network-remove`) by the name they are attached to. A remapped
+interface keeps its type, unless a type (`bridge`, `network` or `direct`) is
+prefixed to the new name. Both options require `-c` or `-D`:
+
+```console
+# attach interfaces on bridge br0 to libvirt network "default",
+# move macvtap interfaces from eth0 to eth1, drop interfaces on br-dmz:
+virtnbdrestore -c -i /tmp/backupset/vm1 -o /tmp/restore \
+    --network br0:network=default,eth0:eth1 --network-remove br-dmz
+```
 
 `Note:`
 > If missing, Kernel, UEFI or NVRAM files are restored to their original

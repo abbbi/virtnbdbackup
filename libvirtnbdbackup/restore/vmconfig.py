@@ -18,13 +18,104 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import os
 import tempfile
 import logging
-from argparse import Namespace
+from argparse import ArgumentTypeError, Namespace
+from typing import Dict, List, Optional, Tuple
 from libvirtnbdbackup import output
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.objects import DomainDisk
 from libvirtnbdbackup.output.target import OutputTarget
 from libvirtnbdbackup.virt import xml
 from libvirtnbdbackup.virt import disktype
+from libvirtnbdbackup.exceptions import RestoreError
+
+# interface type -> source attribute holding the host side name
+INTERFACE_SOURCES = {"bridge": "bridge", "network": "network", "direct": "dev"}
+
+
+def parseNetworkMappings(value: str) -> Dict[str, Tuple[Optional[str], str]]:
+    """Parse comma-separated OLD:[TYPE=]NEW network mappings. Without
+    TYPE, the interface type is kept."""
+    mappings: Dict[str, Tuple[Optional[str], str]] = {}
+    for mapping in value.split(","):
+        old, separator, new = mapping.partition(":")
+        old = old.strip()
+        newType, typeSeparator, newName = new.strip().rpartition("=")
+        newName = newName.strip()
+        newType = newType.strip()
+        if not separator or not old or not newName:
+            raise ArgumentTypeError(
+                "network mappings must use OLD:[TYPE=]NEW[,OLD:[TYPE=]NEW...]"
+            )
+        if typeSeparator and newType not in INTERFACE_SOURCES:
+            raise ArgumentTypeError(
+                f"unsupported interface type '{newType}', "
+                f"use one of: {', '.join(INTERFACE_SOURCES)}"
+            )
+        if old in mappings:
+            raise ArgumentTypeError(f"duplicate network mapping for '{old}'")
+        mappings[old] = (newType or None, newName)
+
+    return mappings
+
+
+def parseNetworkRemovals(value: str) -> List[str]:
+    """Parse comma-separated list of networks whose interfaces are removed"""
+    names = [name.strip() for name in value.split(",")]
+    if not all(names):
+        raise ArgumentTypeError("network removal must use NAME[,NAME...]")
+    return names
+
+
+# interfaces attached to host side name $name, see INTERFACE_SOURCES
+INTERFACE_XPATH = (
+    "devices/interface["
+    "(@type='bridge' and source/@bridge=$name) or "
+    "(@type='network' and source/@network=$name) or "
+    "(@type='direct' and source/@dev=$name)]"
+)
+
+
+def adjustNetworks(
+    vmConfig: str,
+    mappings: Dict[str, Tuple[Optional[str], str]],
+    removals: List[str],
+) -> bytes:
+    """Remap or remove network interfaces by the bridge, network or
+    device they are attached to. All interfaces are selected before
+    any is changed, so mappings are not chained."""
+    tree = xml.asTree(vmConfig)
+    selected = {
+        name: tree.xpath(INTERFACE_XPATH, name=name)
+        for name in list(mappings) + removals
+    }
+    unknown = [name for name, interfaces in selected.items() if not interfaces]
+    if unknown:
+        raise RestoreError(
+            "No interface attached to network: " + ", ".join(sorted(unknown))
+        )
+
+    for name in removals:
+        for interface in selected[name]:
+            logging.info("Removing interface attached to [%s]", name)
+            interface.getparent().remove(interface)
+
+    for name, (newType, newName) in mappings.items():
+        for interface in selected[name]:
+            source = interface.find("source")
+            if newType is not None and newType != interface.get("type"):
+                # other source attributes (mode, portgroup..) belong to the old type
+                source.attrib.clear()
+                interface.set("type", newType)
+            ifType = interface.get("type")
+            source.set(INTERFACE_SOURCES[ifType], newName)
+            logging.info(
+                "Change interface attached to [%s] to [%s] type [%s]",
+                name,
+                newName,
+                ifType,
+            )
+
+    return xml.ElementTree.tostring(tree, encoding="utf8", method="xml")
 
 
 def read(ConfigFile: str, inputSource: OutputTarget) -> str:
