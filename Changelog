@@ -1,3 +1,8 @@
+Version 2.59
+---------
+ * virtnbdrestore: add --start option: start VM after restore (in combination
+ with -D)
+
 Version 2.58
 ---------
  * virtndbmap: add -a option: automatically map a complete full/inc/diff

@@ -170,6 +170,12 @@ def main() -> None:
         help="Register/define VM after restore. (default: %(default)s)",
     )
     opt.add_argument(
+        "--start",
+        default=False,
+        action="store_true",
+        help="Start VM after it has been defined, requires -D. (default: %(default)s)",
+    )
+    opt.add_argument(
         "-C",
         "--config-file",
         default=defaultConfig,
@@ -221,6 +227,8 @@ def main() -> None:
     argopt.addDebugArgs(debopt)
 
     args = lib.argparse(parser)
+    if args.start is True and args.define is False:
+        parser.error("option --start requires option -D/--define")
     args.quiet = False
     args.sshClient = None
     # default values for common usage of lib.getDomainDisks
@@ -247,8 +255,9 @@ def main() -> None:
     dataFiles: List[str] = []
     if args.sequence is not None:
         logging.info("Using manual specified sequence of files.")
-        logging.info("Disabling redefine and config adjust options.")
+        logging.info("Disabling redefine, start and config adjust options.")
         args.define = False
+        args.start = False
         args.adjust_config = False
         dataFiles = args.sequence.split(",")
 
@@ -341,6 +350,9 @@ def main() -> None:
                 sys.exit(1)
         if restConfig:
             swtpm.restore(args, ConfigFile, restConfig.decode(), domObj)
+        if args.start is True and domObj is not None:
+            if not virtClient.startRestoredDomain(domObj):
+                sys.exit(1)
 
 
 if __name__ == "__main__":
