@@ -24,27 +24,12 @@ from libvirtnbdbackup.nbdcli.client import client as nbdClient
 
 
 def step(offset: int, length: int, maxRequestSize: int) -> Generator:
-    """Process block and ensure to not exceed the maximum request size
-    from NBD server.
-
-    If length parameter is dict, compression was enabled during
-    backup, thus we cannot use the offsets and sizes for the
-    original data, but must use the compressed offsets and sizes
-    to read the correct lz4 frames from the stream.
-    """
+    """Split block into parts not exceeding the maximum request size."""
     blockOffset = offset
-    if isinstance(length, dict):
-        blockOffset = offset
-        compressOffset = list(length.keys())[0]
-        for part in length[compressOffset]:
-            blockOffset += part
-            yield part, blockOffset
-    else:
-        blockOffset = offset
-        while blockOffset < offset + length:
-            blocklen = min(offset + length - blockOffset, maxRequestSize)
-            yield blocklen, blockOffset
-            blockOffset += blocklen
+    while blockOffset < offset + length:
+        blocklen = min(offset + length - blockOffset, maxRequestSize)
+        yield blocklen, blockOffset
+        blockOffset += blocklen
 
 
 def write(

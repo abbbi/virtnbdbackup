@@ -553,6 +553,25 @@ backup streams and attempts to decompress saved blocks accordingly.
 Using compression will come with some CPU overhead, both lz4 checksums for
 block and original data are enabled.
 
+Data is compressed in chunks, each chunk is stored as one lz4 frame. The chunk
+size defaults to 32MiB (the NBD server default) and can be changed using the `--chunk-size` option
+(size in bytes). It only changes how the data is compressed:
+
+ `--compress --chunk-size 4194304`
+
+Smaller chunks speed up random reads if the backup is mapped via `virtnbdmap`,
+as each read has to decompress a complete frame, at the cost of a slightly
+worse compression ratio and a bigger compression trailer. `virtnbdrestore` and
+`virtnbdmap` detect the frame sizes automatically.
+
+The chunk size must be a multiple of 64KiB (65536 bytes). For backups that are
+mapped frequently, a chunk size between 1MiB and 4MiB is recommended.
+
+`Note`:
+> Backups created with a chunk size other than the default can only be
+> restored with a `virtnbdrestore` version that supports variable sized
+> compression frames, older versions fail to restore them.
+
 ## Remote Backup
 
 It is also possible to backup remote libvirt systems. The most convenient way

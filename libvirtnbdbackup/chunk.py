@@ -34,6 +34,7 @@ def write(
     btype: str,
     compress: Union[bool, int],
     pbar: tqdm,
+    chunkSize: int,
 ) -> Tuple[int, List[int]]:
     """During extent processing, consecutive blocks with
     the same type(data or zeroed) are unified into one big chunk.
@@ -44,9 +45,10 @@ def write(
     need to split one big request into multiple not exceeding
     the limit
 
-    If compression is enabled, function returns a list of
-    offsets for the compressed frames, which is appended
-    to the end of the stream.
+    If compression is enabled, the data of each request is compressed
+    in lz4 frames of at most chunkSize bytes of original data. The
+    function returns a list of sizes for the compressed frames, which
+    is appended to the end of the stream.
     """
     wSize = 0
     cSizes = []
@@ -62,9 +64,11 @@ def write(
             raise DiskBackupFailed(e) from e
 
         if compress is not False:
-            compressed = lz4.compressFrame(data, compress)
-            wSize += writer.write(compressed)
-            cSizes.append(len(compressed))
+            view = memoryview(data)
+            for pos in range(0, len(view), chunkSize):
+                compressed = lz4.compressFrame(view[pos : pos + chunkSize], compress)
+                wSize += writer.write(compressed)
+                cSizes.append(len(compressed))
         else:
             wSize += writer.write(data)
 
@@ -78,37 +82,56 @@ def read(
     offset: int,
     length: int,
     nbdCon: nbdClient,
-    compression: bool,
     pbar: tqdm,
 ) -> int:
-    """Read data from reader and write to nbd connection
-
-    If Compression is enabled function receives length information
-    as dict, which contains the stream offsets for the compressed
-    lz4 frames.
-
-    Frames are read from the stream at the compressed size information
-    (offset in the stream).
-
-    After decompression, data is written back to original offset
-    in the virtual machine disk image.
-
-    If no compression is enabled, data is read from the regular
-    data header at its position and written to nbd target
-    directly.
+    """Read uncompressed data from reader and write to nbd connection,
+    split into requests not exceeding the maximum request size of the
+    NBD server.
     """
     wSize = 0
     for blocklen, blockOffset in block.step(offset, length, nbdCon.maxRequestSize):
-        if compression is True:
-            data = lz4.decompressFrame(reader.read(blocklen))
-            nbdCon.nbd.pwrite(data, offset)
-            offset += len(data)
-            wSize += len(data)
-        else:
-            data = reader.read(blocklen)
-            nbdCon.nbd.pwrite(data, blockOffset)
-            wSize += len(data)
-
+        data = reader.read(blocklen)
+        nbdCon.nbd.pwrite(data, blockOffset)
+        wSize += len(data)
         pbar.update(blocklen)
+
+    return wSize
+
+
+def readCompressed(
+    reader: IO[Any],
+    offset: int,
+    frames: List[int],
+    nbdCon: nbdClient,
+    pbar: tqdm,
+) -> int:
+    """Read lz4 frames from reader and write the decompressed data to
+    the nbd connection.
+
+    Frames are read from the stream using the compressed sizes stored
+    in the compression trailer, so the chunk size used during backup
+    does not matter.
+
+    The decompressed data is collected and written back to the original
+    offset in the virtual machine disk image in requests of the maximum
+    request size of the NBD server, only the last request of a block is
+    smaller. This way the size of the write requests does not depend on
+    the size of the frames: the qcow2 compression driver used by
+    virtnbdrestore --compress fails if multiple requests write to the
+    same cluster.
+    """
+    wSize = 0
+    pending = bytearray()
+    for count, frameSize in enumerate(frames, start=1):
+        pending += lz4.decompressFrame(reader.read(frameSize))
+        lastFrame = count == len(frames)
+        while len(pending) >= nbdCon.maxRequestSize or (lastFrame and pending):
+            size = min(len(pending), nbdCon.maxRequestSize)
+            # the view must be released before the bytearray is resized
+            with memoryview(pending)[:size] as data:
+                nbdCon.nbd.pwrite(data, offset + wSize)
+            del pending[:size]
+            wSize += size
+            pbar.update(size)
 
     return wSize

@@ -16,6 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import logging
+from typing import Union
 import lz4.frame
 
 log = logging.getLogger()
@@ -34,7 +35,7 @@ def frameContentSize(header: bytes) -> int:
     return int(lz4.frame.get_frame_info(header).get("content_size") or 0)
 
 
-def compressFrame(data: bytes, level: int) -> bytes:
+def compressFrame(data: Union[bytes, memoryview], level: int) -> bytes:
     """Compress block with to lz4 frame, checksums
     enabled for safety
     """

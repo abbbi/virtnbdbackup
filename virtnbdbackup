@@ -186,6 +186,17 @@ def main() -> None:
         action="store",
     )
     opt.add_argument(
+        "--chunk-size",
+        dest="chunkSize",
+        type=int,
+        default=33554432,
+        help=(
+            "Maximum size in bytes of original data compressed into one lz4"
+            " frame, used with --compress only. Must be a multiple of 65536."
+            " (default: %(default)s)"
+        ),
+    )
+    opt.add_argument(
         "-w",
         "--worker",
         type=int,

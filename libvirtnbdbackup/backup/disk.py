@@ -161,14 +161,22 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
 
             cSizes = None
 
-            if save.length >= connection.maxRequestSize:
+            if save.length >= connection.maxRequestSize or (
+                args.compress is not False and save.length > args.chunkSize
+            ):
                 logging.debug(
                     "Chunked data read from: start %s, length: %s",
                     save.offset,
                     save.length,
                 )
                 size, cSizes = chunk.write(
-                    writer, save, connection, streamType, args.compress, progressBar
+                    writer,
+                    save,
+                    connection,
+                    streamType,
+                    args.compress,
+                    progressBar,
+                    args.chunkSize,
                 )
             else:
                 size = block.write(
@@ -185,7 +193,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
 
             if streamType == "stream":
                 writer.write(sTypes.TERM)
-                if args.compress:
+                if args.compress is not False:
                     logging.debug("Compressed size: %s", size)
                     backupSize += size
                     if cSizes:
@@ -205,7 +213,7 @@ def backup(  # pylint: disable=too-many-arguments,too-many-branches, too-many-lo
                 dStream.writeFrame(writer, sTypes.ZERO, save.offset, save.length)
     if streamType == "stream":
         dStream.writeFrame(writer, sTypes.STOP, 0, 0)
-        if args.compress:
+        if args.compress is not False:
             dStream.writeCompressionTrailer(writer, compressedSizes)
 
     progressBar.close()

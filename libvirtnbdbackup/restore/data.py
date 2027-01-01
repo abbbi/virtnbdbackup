@@ -19,7 +19,6 @@ import logging
 import pprint
 from argparse import Namespace
 from libvirtnbdbackup import chunk
-from libvirtnbdbackup import lz4
 from libvirtnbdbackup import nbdcli
 from libvirtnbdbackup import common as lib
 from libvirtnbdbackup.sparsestream import types
@@ -109,40 +108,36 @@ def _write(  # pylint: disable=too-many-branches,too-many-locals,too-many-statem
             )
 
             originalSize = length
-            if trailer:
-                logging.debug("Block: [%s]", dataBlockCnt)
-                logging.debug("Original block size: [%s]", length)
-                length = trailer[dataBlockCnt]
-                logging.debug("Compressed block size: [%s]", length)
-
-            if originalSize >= connection.maxRequestSize:
-                logging.debug(
-                    "Chunked read/write, start: [%s], len: [%s]", start, length
-                )
-                try:
-                    written = chunk.read(
-                        reader,
-                        start,
-                        length,
-                        connection,
-                        lib.isCompressed(meta),
-                        progressBar,
+            try:
+                if trailer:
+                    # the trailer entry is either the compressed size of
+                    # a single lz4 frame or {totalsize: [framesizes]} for
+                    # blocks saved in multiple chunks.
+                    entry = trailer[dataBlockCnt]
+                    if isinstance(entry, dict):
+                        frames = list(entry.values())[0]
+                    else:
+                        frames = [entry]
+                    logging.debug(
+                        "Block: [%s], compressed frames: [%s]", dataBlockCnt, frames
                     )
-                except Exception as e:
-                    logging.exception(e)
-                    raise RestoreError from e
-                logging.debug("Wrote: [%s]", written)
-            else:
-                try:
-                    data = reader.read(length)
-                    if lib.isCompressed(meta):
-                        data = lz4.decompressFrame(data)
-                    connection.nbd.pwrite(data, start)
-                    written = len(data)
-                except Exception as e:
-                    logging.exception(e)
-                    raise RestoreError from e
-                progressBar.update(written)
+                    written = chunk.readCompressed(
+                        reader, start, frames, connection, progressBar
+                    )
+                else:
+                    written = chunk.read(reader, start, length, connection, progressBar)
+            except Exception as e:
+                logging.exception(e)
+                raise RestoreError from e
+            logging.debug("Wrote: [%s]", written)
+            if written != originalSize:
+                logging.error(
+                    "Data segment at [%s]: wrote [%s] bytes, expected [%s]",
+                    start,
+                    written,
+                    originalSize,
+                )
+                raise RestoreError("Data segment size mismatch")
 
             assert reader.read(len(sTypes.TERM)) == sTypes.TERM
             dataSize += originalSize
