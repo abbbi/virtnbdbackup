@@ -46,22 +46,6 @@ class util:
         ]
 
     @staticmethod
-    def _getcompress(args: Namespace, targetFile: str) -> List:
-        """Check if --compress option is set and if so, use
-        qemu's compress driver during data write'"""
-        cmd = []
-        if args.compress is not True:
-            cmd.append(targetFile)
-            cmd.append("--format=qcow2")
-        else:
-            cmd.append("--image-opts")
-            cmd.append(
-                f"driver=compress,file.driver=qcow2,file.file.driver=file,file.file.filename={targetFile}"  # pylint: disable=line-too-long
-            )
-
-        return cmd
-
-    @staticmethod
     def map(cType: Union[Unix, TCP], context: str) -> str:
         """Read extent map using nbdinfo utility"""
         cmd = ["nbdinfo", "--json", f"--map={context}", cType.uri]
@@ -136,8 +120,7 @@ class util:
     def startRestoreNbdServer(self, args: Namespace, targetFile: str) -> processInfo:
         """Start local nbd server process for restore operation"""
         pidFile = self._gt("qemu-nbd", ".pid")
-        cmd = self.restoreCmd
-        cmd = cmd + self._getcompress(args, targetFile)
+        cmd = self.restoreCmd + [targetFile, "--format=qcow2"]
         cmd.append("-k")
         cmd.append(args.socketfile)
         cmd.append("--pid-file")
@@ -168,8 +151,7 @@ class util:
         """Start nbd server process remotely over ssh for restore operation"""
         pidFile = self._gt("qemu-nbd-restore", ".pid")
         logFile = self._gt("qemu-nbd-restore", ".log")
-        cmd = self.restoreCmd
-        cmd = cmd + self._getcompress(args, targetFile)
+        cmd = self.restoreCmd + [targetFile, "--format=qcow2"]
         cmd.append("-p")
         cmd.append(f"{args.nbd_port}")
         cmd.append("--pid-file")

@@ -35,10 +35,6 @@ def restore(args: Namespace, dataFiles: List[str], virtClient: virt.client) -> b
 
     result: bool = False
 
-    header.checkCompress(
-        args, stream, [os.path.join(args.input, disk) for disk in dataFiles]
-    )
-
     sourceFile = os.path.join(args.input, dataFiles[-1])
     meta = header.get(sourceFile, stream, args.inputSource)
     if not meta:

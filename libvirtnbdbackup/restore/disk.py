@@ -76,18 +76,6 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
             vmConfig, args.network, args.network_remove
         )
 
-    # before restoring any data, so no disk is restored partially
-    for disk in vmDisks:
-        if args.disk not in (None, disk.target):
-            continue
-        if args.raw and disk.format == "raw":
-            continue
-        header.checkCompress(
-            args,
-            stream,
-            args.inputSource.list(args.input, f"{disk.target}*.data"),
-        )
-
     for disk in vmDisks:
         if args.disk not in (None, disk.target):
             logging.info("Skipping disk [%s] for restore", disk.target)

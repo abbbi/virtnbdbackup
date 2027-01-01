@@ -4,9 +4,11 @@ Version 2.59
  with -D)
  * virtnbdrestore: add --network/--network-remove options: adjust network
  configuration for virtual machine if required.
- * virtnbdrestore: do not allow --compress option if full/inc/diff chain is
- restored: the qemu compression driver will fail if it attempts to overwrite
- clusters already holding data. Document this known limitation.
+ * virtnbdrestore: remove --compress option: the qemu compression driver
+ used during restore fails if data of incremental or differential backups
+ overwrites clusters already holding data, or if data segments do not cover
+ complete clusters, which is the case for most backups. Compress restored
+ images using "qemu-img convert -c" instead.
 
 Version 2.58
 ---------

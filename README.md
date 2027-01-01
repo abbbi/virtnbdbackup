@@ -56,7 +56,7 @@ of your `kvm/qemu` virtual machines.
   - [Point in time recovery](#point-in-time-recovery)
   - [Restoring with modified virtual machine config](#restoring-with-modified-virtual-machine-config)
   - [Remote Restore](#remote-restore)
-  - [Restore with enabled compression](#restore-with-enabled-compression)
+  - [Compress restored images](#compress-restored-images)
 - [Post restore steps and considerations](#post-restore-steps-and-considerations)
 - [Single file restore and instant recovery](#single-file-restore-and-instant-recovery)
 - [Transient virtual machines: checkpoint persistency on clusters](#transient-virtual-machines-checkpoint-persistency-on-clusters)
@@ -880,28 +880,14 @@ configuration and register the virtual machine:
 virtnbdrestore -U qemu+ssh://root@hypervisor/system --ssh-user root -cD -i /tmp/backupset/vm1 -o /remote/target
 ```
 
-## Restore with enabled compression
+## Compress restored images
 
-In case the original virtual machine qcow image contained compressed blocks, it
-makes sense to use the `--compress` option during restore. If used, the target
-NBD server started during restore will enable the compression driver. The
-written data blocks are then compressed according to the qcow images
-compression setting.
+`virtnbdrestore` writes the restored data uncompressed. If the original
+virtual machine image contained compressed clusters, the restored image
+can be compressed afterwards using the qemu tools, while the virtual
+machine is not running:
 
-`Note`:
-> The backup does not keep track which blocks have been compressed in the image
-> originally. The compression algorithm used will be applied to all blocks.
-
-`Note`:
-> The qcow2 compression driver can't overwrite data that has already been
-> written, thus `--compress` can only be used to restore a single full or copy
-> backup. If the restore would apply incremental or differential backups,
-> `virtnbdrestore` refuses to start. Either restore without `--compress` and
-> compress the restored image afterwards:
->
-> `qemu-img convert -c -O qcow2 restored.qcow2 compressed.qcow2`
->
-> or restore the full backup only using `--until virtnbdbackup.0`.
+ `qemu-img convert -c -O qcow2 restored.qcow2 compressed.qcow2`
 
 # Post restore steps and considerations
 

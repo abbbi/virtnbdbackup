@@ -594,39 +594,6 @@ toOut() {
     [ "$status" -eq 0 ]
     run virsh start $VM
 }
-@test "Restore: compression option must be refused if incremental backups would be applied" {
-    [ -z $INCTEST ] && skip "skipping"
-    rm -rf ${TMPDIR}/RESTORECOMPRESSED
-    run ../virtnbdrestore --compress -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORECOMPRESSED/
-    echo "output = ${output}"
-    [ "$status" -eq 1 ]
-    [[ "${output}" =~ "Option --compress can only be used to restore a single full or copy backup" ]]
-    FILENAME=$(basename ${VM_IMAGE})
-    [ ! -e ${TMPDIR}/RESTORECOMPRESSED/${FILENAME} ]
-}
-@test "Restore: compression option must be refused with sequence of multiple files" {
-    [ -z $INCTEST ] && skip "skipping"
-    rm -rf ${TMPDIR}/SEQUENCECOMPRESSED
-    run ../virtnbdrestore --compress -i ${TMPDIR}/inctest/ --sequence sda.full.data,sda.inc.virtnbdbackup.1.data -o ${TMPDIR}/SEQUENCECOMPRESSED
-    echo "output = ${output}"
-    [ "$status" -eq 1 ]
-    [[ "${output}" =~ "Option --compress can only be used to restore a single full or copy backup" ]]
-    [ ! -e ${TMPDIR}/SEQUENCECOMPRESSED/sda ]
-}
-@test "Restore: restore full backup using compression option and compare with uncompressed restore" {
-    [ -z $INCTEST ] && skip "skipping"
-    rm -rf ${TMPDIR}/RESTORECOMPRESSED ${TMPDIR}/RESTOREFULL
-    run ../virtnbdrestore --compress --until virtnbdbackup.0 -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORECOMPRESSED/
-    echo "output = ${output}"
-    [ "$status" -eq 0 ]
-    run ../virtnbdrestore --until virtnbdbackup.0 -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTOREFULL/
-    echo "output = ${output}"
-    [ "$status" -eq 0 ]
-    FILENAME=$(basename ${VM_IMAGE})
-    run qemu-img compare ${TMPDIR}/RESTORECOMPRESSED/${FILENAME} ${TMPDIR}/RESTOREFULL/${FILENAME}
-    echo "output = ${output}"
-    [ "$status" -eq 0 ]
-}
 @test "Offline Backup: full backup with vm startup option" {
     run virsh destroy $VM
     run ../virtnbdbackup -d $VM -l full -o ${TMPDIR}/offline-full-option -S
@@ -880,12 +847,6 @@ toOut() {
     cmp "${TMPDIR}/remotebackup/swtpm-tpm2-00.permall.copy" "$(tpmState restoretpm)"
     run virsh undefine restoretpm --keep-nvram --tpm
     echo "output = ${output}"
-    [ "$status" -eq 0 ]
-}
-@test "Restore: test remote restore functionality with compress option via localhost" {
-    run ../virtnbdrestore -U qemu+ssh://root@localhost/system --compress --ssh-user root -v -i  ${TMPDIR}/remotebackup -o ${TMPDIR}/remoterestore_compressed --logfile ${TMPDIR}/remoterestore_compressed.log
-    echo "output = ${output}"
-    [[ "${output}" =~  "Connecting remote system" ]]
     [ "$status" -eq 0 ]
 }
 @test "Backup: test estimating backup size" {

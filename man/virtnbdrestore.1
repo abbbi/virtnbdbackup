@@ -8,7 +8,6 @@ usage: virtnbdrestore [\-h] [\-a {dump,restore,verify}] \fB\-i\fR INPUT \fB\-o\f
 [\-\-input\-source INPUT_SOURCE] [\-u UNTIL] [\-s SEQUENCE]
 [\-c] [\-d DISK] [\-R] [\-n] [\-f SOCKETFILE] [\-r] [\-D]
 [\-\-start] [\-C CONFIG_FILE] [\-N NAME] [\-B BUFFSIZE] [\-A]
-[\-\-compress]
 [\-\-relocate\-data\-file DISK:PATH[,DISK:PATH...]] [\-U URI]
 [\-\-user USER] [\-\-ssh\-user SSH_USER]
 [\-\-ssh\-port SSH_PORT]
@@ -78,9 +77,6 @@ Buffer size to use during verify (default: 8192)
 .TP
 \fB\-A\fR, \fB\-\-preallocate\fR
 Preallocate restored qcow images. (default: False)
-.TP
-\fB\-\-compress\fR
-Use compression driver during restore. (default: False)
 .TP
 \fB\-\-relocate\-data\-file\fR DISK:PATH[,DISK:PATH...]
 Override QCOW data\-file paths by target disk name.

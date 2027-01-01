@@ -204,15 +204,6 @@ def main() -> None:
         help="Preallocate restored qcow images. (default: %(default)s)",
     )
     opt.add_argument(
-        "--compress",
-        default=False,
-        action="store_true",
-        help=(
-            "Use compression driver during restore, only for restoring a single"
-            " full or copy backup. (default: %(default)s)"
-        ),
-    )
-    opt.add_argument(
         "--relocate-data-file",
         default={},
         type=image.parseDataFileRelocations,
@@ -353,9 +344,6 @@ def main() -> None:
         autoStart = False
         if args.inputSource.list(args.input, "autostart.*", -1):
             autoStart = True
-
-        if args.compress is True:
-            logging.info("Using compression driver during restore")
 
         restConfig: bytes = b""
         try:
