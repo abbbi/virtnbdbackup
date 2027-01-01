@@ -126,8 +126,11 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
                 data.restore(args, stream, dataFile, targetFile, connection)
             except UntilCheckpointReached:
                 break
-            except RestoreError:
-                break
+            except RestoreError as errmsg:
+                connection.disconnect()
+                raise RestoreError(
+                    f"Restoring disk [{disk.target}] from [{dataFile}] failed."
+                ) from errmsg
 
         _backingstore(args, disk)
         if args.adjust_config is True:
