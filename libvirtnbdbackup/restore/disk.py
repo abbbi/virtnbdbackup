@@ -70,6 +70,11 @@ def restore(  # pylint: disable=too-many-branches,too-many-statements,too-many-l
         )
 
     restConfig: bytes = vmConfig.encode()
+    if args.adjust_config is True and (args.network or args.network_remove):
+        # before restoring any data, so a wrong network name fails early
+        restConfig = vmconfig.adjustNetworks(
+            vmConfig, args.network, args.network_remove
+        )
     for disk in vmDisks:
         if args.disk not in (None, disk.target):
             logging.info("Skipping disk [%s] for restore", disk.target)

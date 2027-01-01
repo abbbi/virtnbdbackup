@@ -216,6 +216,23 @@ def main() -> None:
         metavar="DISK:PATH[,DISK:PATH...]",
         help="Override QCOW data-file paths by target disk name.",
     )
+    opt.add_argument(
+        "--network",
+        default={},
+        type=vmconfig.parseNetworkMappings,
+        metavar="OLD:[TYPE=]NEW[,...]",
+        help="Attach interfaces using bridge, network or device OLD to NEW,\n"
+        "TYPE (bridge, network, direct) changes the interface type.\n"
+        "Requires -c or -D.",
+    )
+    opt.add_argument(
+        "--network-remove",
+        default=[],
+        type=vmconfig.parseNetworkRemovals,
+        metavar="NAME[,...]",
+        help="Remove interfaces using bridge, network or device NAME.\n"
+        "Requires -c or -D.",
+    )
 
     remopt = parser.add_argument_group("Remote Restore options")
     argopt.addRemoteArgs(remopt)
@@ -229,6 +246,12 @@ def main() -> None:
     args = lib.argparse(parser)
     if args.start is True and args.define is False:
         parser.error("option --start requires option -D/--define")
+    if (args.network or args.network_remove) and not (
+        args.adjust_config or args.define
+    ):
+        parser.error("options --network/--network-remove require option -c or -D")
+    if set(args.network) & set(args.network_remove):
+        parser.error("network used with both --network and --network-remove")
     args.quiet = False
     args.sshClient = None
     # default values for common usage of lib.getDomainDisks
@@ -255,9 +278,11 @@ def main() -> None:
     dataFiles: List[str] = []
     if args.sequence is not None:
         logging.info("Using manual specified sequence of files.")
-        logging.info("Disabling redefine, start and config adjust options.")
+        logging.info("Disabling redefine, start, network and config adjust options.")
         args.define = False
         args.start = False
+        args.network = {}
+        args.network_remove = []
         args.adjust_config = False
         dataFiles = args.sequence.split(",")
 

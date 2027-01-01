@@ -634,6 +634,31 @@ toOut() {
     echo "output = ${output}"
     [ "$status" -eq 0 ]
 }
+@test "Restore: --network must remap and --network-remove must remove interfaces" {
+    [ -z $INCTEST ] && skip "skipping"
+    rm -rf ${TMPDIR}/NETBACKUP/ ${TMPDIR}/RESTORENET/
+    cp -r ${TMPDIR}/inctest/ ${TMPDIR}/NETBACKUP/
+    # test vms have no interfaces: add some to the saved configs
+    sed -i "s|</devices>|<interface type='bridge'><source bridge='br-vnbdkeep'/><model type='virtio'/></interface><interface type='bridge'><source bridge='br-vnbdgone'/></interface></devices>|" ${TMPDIR}/NETBACKUP/vmconfig*.xml
+    run ../virtnbdrestore -c --network br-vnbdkeep:network=vnbdnet --network-remove br-vnbdgone -i ${TMPDIR}/NETBACKUP/ -o ${TMPDIR}/RESTORENET/
+    echo "output = ${output}"
+    [ "$status" -eq 0 ]
+    run cat ${TMPDIR}/RESTORENET/vmconfig*.xml
+    echo "output = ${output}"
+    [[ "${output}" =~ "<interface type=\"network\">" ]]
+    [[ "${output}" =~ "<source network=\"vnbdnet\"/>" ]]
+    [[ ! "${output}" =~ "br-vnbd" ]]
+}
+@test "Restore: --network with unknown network must fail before restoring data" {
+    [ -z $INCTEST ] && skip "skipping"
+    rm -rf ${TMPDIR}/RESTORENET/
+    run ../virtnbdrestore -c --network br-doesnotexist:br0 -i ${TMPDIR}/NETBACKUP/ -o ${TMPDIR}/RESTORENET/
+    echo "output = ${output}"
+    [ "$status" -ne 0 ]
+    [[ "${output}" =~ "No interface attached to network: br-doesnotexist" ]]
+    [ ! -e ${TMPDIR}/RESTORENET/$(basename ${VM_IMAGE}) ]
+    rm -rf ${TMPDIR}/NETBACKUP/ ${TMPDIR}/RESTORENET/
+}
 @test "Restore: option --start without -D must fail" {
     rm -rf ${TMPDIR}/RESTORESTART/
     run ../virtnbdrestore --start -i ${TMPDIR}/inctest/ -o ${TMPDIR}/RESTORESTART/
