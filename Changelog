@@ -9,6 +9,9 @@ Version 2.59
  overwrites clusters already holding data, or if data segments do not cover
  complete clusters, which is the case for most backups. Compress restored
  images using "qemu-img convert -c" instead.
+ * virtnbdrestore: A RestoreError raised while applying a data file was caught
+ and the restore continued with the next disk, virtnbdrestore then returned
+ exit code 0 with an incomplete image. Disconnect and raise the error instead.
 
 Version 2.58
 ---------
